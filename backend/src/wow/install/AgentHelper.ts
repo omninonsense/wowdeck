@@ -13,7 +13,7 @@
  * the script.
  */
 
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "../fs/disk";
 import { join } from "node:path";
 import type { AgentAnswer } from "./Shapes";
 import { EngineError } from "../../bridge/jsonl";

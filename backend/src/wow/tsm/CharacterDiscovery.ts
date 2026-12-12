@@ -3,7 +3,7 @@
  * game_versions.py, tsm-app-linux (MIT), commit 1908e34930f742a3a9ce754faf4e1839431fff3a.
  * See docs/tsm-provenance.md and THIRD_PARTY_NOTICES.md. Files are data, never Lua code.
  */
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "../fs/disk";
 import { basename, join } from "node:path";
 import type { WowInstallation } from "../models";
 import { readTradeSkillMaster, safePath, savedVariables } from "./SavedVariables";

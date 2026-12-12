@@ -17,8 +17,8 @@
  */
 
 import { strFromU8 } from "fflate";
-import { closeSync, openSync, readSync, writeSync } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
+import { closeSync, openSync, readSync, writeSync } from "../fs/disk";
+import type { FileHandle } from "../fs/disk";
 import { inflateRawSync } from "node:zlib";
 import { consumeZipEntry } from "./ZipEntryStream";
 import { ZipFormatError } from "./ZipFormatError";

@@ -6,6 +6,7 @@
 
 import { spyOn } from "bun:test";
 import { zipSync } from "fflate";
+import * as disk from "../../src/wow/fs/disk";
 
 const text = (s: string) => new TextEncoder().encode(s);
 const toc = (title: string) => text(`## Interface: 110005\n## Title: ${title}\n## Version: 1.0\n`);
@@ -61,10 +62,10 @@ export const orderBundleZip = zipSync({
  * returned function to put the real reader back.
  */
 export function failTocReads(pathSuffix: string): () => void {
-  const realFile = Bun.file.bind(Bun);
-  const spy = spyOn(Bun, "file").mockImplementation(((path: unknown, ...rest: unknown[]) =>
+  const realFile = disk.bunFile;
+  const spy = spyOn(disk, "bunFile").mockImplementation(((path: unknown, ...rest: unknown[]) =>
     typeof path === "string" && path.endsWith(pathSuffix)
       ? { text: async () => { throw new Error("EIO: TOC read failed"); } }
-      : (realFile as (...a: unknown[]) => unknown)(path, ...rest)) as typeof Bun.file);
+      : (realFile as (...a: unknown[]) => unknown)(path, ...rest)) as typeof disk.bunFile);
   return () => spy.mockRestore();
 }

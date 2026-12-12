@@ -5,7 +5,7 @@
  * is documented in spec #308. Files are data, never Lua code, and are only
  * read.
  */
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "../fs/disk";
 import { join } from "node:path";
 import type {
   GameRunning,

@@ -4,7 +4,7 @@
  * addon service, and kept to show the move changed nothing.
  */
 import { afterEach, expect, spyOn, test } from "bun:test";
-import * as fsPromises from "node:fs/promises";
+import * as disk from "../src/wow/fs/disk";
 import type { Dirent } from "node:fs";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -121,13 +121,13 @@ test.each(["TradeSkillMaster first", "AppHelper first"])(
 
     // Groups follow the scanned folder order: fix it either way round.
     const takesOverFirst = order === "TradeSkillMaster first" ? TSM : HELPER;
-    const readdir = fsPromises.readdir;
-    const listing = spyOn(fsPromises, "readdir").mockImplementation((async (path: string, options: unknown) => {
+    const readdir = disk.readdir;
+    const listing = spyOn(disk, "readdir").mockImplementation((async (path: string, options: unknown) => {
       const entries = await (readdir as (p: string, o: unknown) => Promise<Dirent[]>)(path, options);
       if (path !== addonsPath) return entries;
       const rank = (name: string) => (name === takesOverFirst ? 0 : name === OTHER ? 2 : 1);
       return [...entries].sort((a, b) => rank(a.name) - rank(b.name));
-    }) as unknown as typeof fsPromises.readdir);
+    }) as unknown as typeof disk.readdir);
     tsm.enabled = true;
     try {
       await updates.refresh(installation);

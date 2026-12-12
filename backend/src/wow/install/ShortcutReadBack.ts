@@ -4,7 +4,7 @@
  * Steam has written it to a user's `shortcuts.vdf`.
  */
 
-import { realpath } from "node:fs/promises";
+import { bunFile, realpath } from "../fs/disk";
 import { join } from "node:path";
 import type { SavedShortcut } from "../../api/contracts";
 import { listDirectory } from "../fs/safe-fs";
@@ -46,7 +46,7 @@ export class ShortcutReadBack {
         seen.add(real);
         let bytes: Uint8Array;
         try {
-          bytes = await Bun.file(join(user.path, "config/shortcuts.vdf")).bytes();
+          bytes = await bunFile(join(user.path, "config/shortcuts.vdf")).bytes();
         } catch {
           continue;
         }

@@ -18,7 +18,7 @@
  * desktop, DroidDeck's container) is waited for through its parent.
  */
 
-import { watch } from "node:fs";
+import { watch } from "../fs/disk";
 import { basename, dirname } from "node:path";
 import { isDirectory, listDirectory } from "../fs/safe-fs";
 import { systemClock, type Clock } from "../utils/clock";

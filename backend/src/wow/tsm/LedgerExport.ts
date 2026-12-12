@@ -5,7 +5,7 @@
  * form and export worker) is a reference for the layout only, nothing is
  * copied from it. The account's file is only read.
  */
-import { closeSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, statSync, unlinkSync } from "../fs/disk";
 import { randomBytes } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import { FileSystemError, ValidationError } from "../errors";

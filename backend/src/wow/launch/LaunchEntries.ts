@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { realpath } from "../fs/disk";
 import { basename, join } from "node:path";
 import {
   BATTLE_NET_LAUNCH_TARGET,

@@ -3,7 +3,7 @@
  * and tsm/core/services/auction.py, plus account API in docs/api.md, commit 1908e34930f742a3a9ce754faf4e1839431fff3a.
  * See docs/tsm-provenance.md and THIRD_PARTY_NOTICES.md.
  */
-import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "../fs/disk";
 import { join } from "node:path";
 import { gunzipSync } from "fflate";
 import type { TradeSkillMasterAccount, TradeSkillMasterDestination } from "../../api/contracts";

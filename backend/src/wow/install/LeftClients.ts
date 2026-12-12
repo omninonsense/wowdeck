@@ -49,7 +49,7 @@
  * Paths are personal data: never logged.
  */
 
-import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, readdir, rmdir, unlink } from "../fs/disk";
 import { join } from "node:path";
 import { type FolderMove, movedPath } from "../cards/FolderMove";
 import { installableWowClient } from "../clients";

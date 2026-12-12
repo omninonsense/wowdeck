@@ -11,7 +11,7 @@
  * recorded mount, and for a card a new Battle.net goes on.
  */
 
-import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "../fs/disk";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { EngineError } from "../../bridge/jsonl";
 import { agentFolder, BATTLE_NET_CONFIG, BATTLE_NET_DIR } from "../install/InstallCommon";

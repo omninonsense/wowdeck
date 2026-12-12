@@ -45,7 +45,7 @@
  * here.
  */
 
-import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, readdir, rmdir, unlink } from "../fs/disk";
 import { join } from "node:path";
 
 /** Battle.net's files at a WoW folder's root, shared by every client in it (see above). */

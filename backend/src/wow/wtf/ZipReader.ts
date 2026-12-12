@@ -7,7 +7,7 @@
  * desktop WowUp's AdmZip and our fflate writer produce.
  */
 
-import { open } from "node:fs/promises";
+import { open } from "../fs/disk";
 import { inflateSync } from "fflate";
 import { WtfBackupError } from "./errors";
 

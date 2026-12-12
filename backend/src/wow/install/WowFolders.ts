@@ -7,7 +7,7 @@
  * filesystem itself (AGENTS.md rule 3).
  */
 
-import { realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "../fs/disk";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { PlayOwner, WowFolderChoice } from "../../api/contracts";
 import { EngineError } from "../../bridge/jsonl";

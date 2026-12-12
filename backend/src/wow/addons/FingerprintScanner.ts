@@ -11,7 +11,7 @@
  * See docs/wowup-provenance.md.
  */
 
-import { open } from "node:fs/promises";
+import { bunFile, open } from "../fs/disk";
 import { basename, dirname, extname, join } from "node:path";
 import type { AddonFolder, AddonScanResult } from "../models";
 import { listDirectory } from "../fs/safe-fs";
@@ -211,7 +211,7 @@ async function processIncludeFile(fileMap: Map<string, string>, matchingFileList
   if (!INCLUDING_EXTENSIONS.has(extname(nativePath))) {
     return;
   }
-  let input = await Bun.file(nativePath).text();
+  let input = await bunFile(nativePath).text();
   input = removeComments(nativePath, input);
 
   const inclusions = getFileInclusionMatches(nativePath, input);

@@ -1,7 +1,7 @@
 import { discoverArtwork, preferredArtworkProducts, type Artwork } from "./LaunchArtwork";
 import { isLaunchSvg } from "./LaunchSvg";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { bunFile, mkdir, rename, rm, stat, writeFile } from "../fs/disk";
 import { join, resolve } from "node:path";
 import {
   ExecutableIconCache,
@@ -15,7 +15,7 @@ import {
 export type LaunchIconRead = (path: string, limit: number) => Promise<Uint8Array | undefined>;
 export const readLaunchIconFile: LaunchIconRead = async (path, limit) => {
   try {
-    const file = Bun.file(path);
+    const file = bunFile(path);
     if (file.size > limit) return undefined;
     const bytes = new Uint8Array(await file.slice(0, limit + 1).arrayBuffer());
     return bytes.length <= limit ? bytes : undefined;

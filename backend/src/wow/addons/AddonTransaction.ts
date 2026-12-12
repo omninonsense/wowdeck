@@ -41,7 +41,7 @@
  * transaction in the installation finishes the cleanup (`cleanUpCommitted`).
  */
 
-import { lstatSync, readdirSync, readFileSync, rmdirSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, rmdirSync, statSync } from "../fs/disk";
 import { deviceOf, identity, isDir, isPlainDir, pathPresent, pathProblem } from "./folderChecks";
 import {
   isTransactionId,

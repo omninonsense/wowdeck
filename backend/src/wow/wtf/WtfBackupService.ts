@@ -11,7 +11,7 @@
  * unit-testable on temp directories.
  */
 
-import { copyFile, rename as fsRename, stat, statfs, unlink } from "node:fs/promises";
+import { copyFile, rename as fsRename, stat, statfs, unlink } from "../fs/disk";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { GameRunning, MethodMap, WtfBackupInfo, WtfCopySource, WtfPhase } from "../../api/contracts";
 import { createDirectory, isDirectory, listDirectory, pathExists, removeDirectory } from "../fs/safe-fs";

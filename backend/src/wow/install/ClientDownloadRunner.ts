@@ -12,7 +12,7 @@
  * through AgentAccess.
  */
 
-import { mkdir, readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "../fs/disk";
 import { dirname, join, relative } from "node:path";
 import type { BlizzardRegion, DownloadAction, GameplayReport, InstallDownload, PlayOwner } from "../../api/contracts";
 import { EngineError } from "../../bridge/jsonl";

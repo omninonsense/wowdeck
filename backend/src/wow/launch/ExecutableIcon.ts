@@ -1,4 +1,4 @@
-import { readdir, realpath, stat } from "node:fs/promises";
+import { bunFile, readdir, realpath, stat } from "../fs/disk";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { isWowClientExecutable, isWowLauncherExecutable } from "../installation/WowExecutables";
 
@@ -357,7 +357,7 @@ const cache = new ExecutableIconCache(
   },
   async (path, size) => {
     try {
-      return new Uint8Array(await Bun.file(path).slice(0, size).arrayBuffer());
+      return new Uint8Array(await bunFile(path).slice(0, size).arrayBuffer());
     } catch {
       return undefined;
     }

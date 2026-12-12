@@ -6,7 +6,7 @@
  * One TradeSkillMaster auction data file (AppData.lua), addressed by path.
  * Which installation and folder a path belongs to is the sync session's call.
  */
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "../fs/disk";
 
 export interface AuctionEntry {
   tag: string;
