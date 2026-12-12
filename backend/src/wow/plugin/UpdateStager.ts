@@ -36,10 +36,9 @@
  * /tmp on boot anyway; this is belt and braces).
  */
 
-import { chmodSync, createReadStream, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, createReadStream, open, readdirSync, rmSync, statSync } from "../fs/disk";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { open } from "node:fs/promises";
 import { readZipEntries } from "../archives/ZipFile";
 import { consumeZipEntry } from "../archives/ZipEntryStream";
 import { isSafeArchiveEntryPath } from "../fs/safe-fs";

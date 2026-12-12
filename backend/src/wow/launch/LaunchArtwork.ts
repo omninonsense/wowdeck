@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { opendir, realpath, stat } from "node:fs/promises";
+import { bunFile, opendir, realpath, stat } from "../fs/disk";
 import { join, sep } from "node:path";
 import type { LaunchIconRead } from "./LaunchIcons";
 import { isLaunchSvg } from "./LaunchSvg";
@@ -82,7 +82,7 @@ export async function discoverArtwork(
     const safe = await contained(candidate.path);
     if (!safe || budget < 256) continue;
     budget -= 256;
-    const head = await Bun.file(safe)
+    const head = await bunFile(safe)
       .slice(0, 256)
       .text()
       .catch(() => "");

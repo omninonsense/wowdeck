@@ -92,11 +92,14 @@ with `detectionSource ∈ { custom, prefix-registry, steam-shortcut, lutris, ste
 - `custom` — user-configured paths (settings `customWowPaths`), incl.
   `drive_c`/`Program Files (x86)` prefix layouts
 - `prefix-registry` reads Blizzard WoW paths recorded in Wine prefixes.
-- `steam-shortcut` reads program and start folders from Steam shortcuts.
+- `steam-shortcut` reads program and start folders from Steam shortcuts,
+  plus each WoW folder Install WoW downloaded a client into (state
+  `installWowFolders`). Detection treats each as a folder of the Battle.net
+  shortcut the download ran in.
 - `lutris` — `~/Applications`, `~/Games`, Lutris `system.yml` game_path
 - `steam` — every Steam library (from `libraryfolders.vdf`) →
   `steamapps/compatdata/*/pfx/drive_c`
-- `removable` — `/run/media/<user>` mounts (SD cards), one level deep
+- `removable` — drives mounted in `/run/media/<user>` (SD cards) or straight in `/run/media` (older SteamOS: `/run/media/mmcblk0p1`), one level deep
 - `known-path` — reserved for future well-known locations
 
 `detect()` = candidates filtered to `confirmed`/`likely`, converted to
@@ -111,6 +114,18 @@ WoW doesn't come back on every Steam start. Find WoW installations
 takes it off the list. One it doesn't find stays on the list, whether its
 drive is unmounted or its folder is gone. A manual add takes the
 installations it adds off the list. Nothing else prunes the list.
+
+An installation whose folder can't be reached stays on the list as an
+Unavailable installation (GLOSSARY). The engine watches `/run/media` and
+each user folder in it. When a drive mounts or unmounts there, it checks
+every installation's folder again and sends `installations.changed` if one
+came or went. When a folder comes back, the engine runs only the work it
+skipped while the folder was out. That can be an automatic update check, a
+Companion sync, or the startup recovery of an interrupted WTF backup or
+restore. A WTF backup or restore of that installation waits until that
+recovery is done. The id is a hash of the folder path, so a card that mounts
+under a new path is a new installation to Find WoW. The old entry stays,
+Not inserted, until the player removes it.
 
 ## Prefix registry
 
@@ -169,14 +184,25 @@ executable contributes its containing folder. A flavor folder or WoW root
 uses the existing flavor search. No shortcut program is executed. Validity
 tiers and automatic registration follow the same rules as other sources.
 
+Install WoW's WoW folders count as that shortcut's folders. A downloaded
+client usually sits outside the prefix, where no other source would link it
+to the shortcut. The engine records the folder with the shortcut's appid
+when the client download reaches its registration, then runs the automatic
+scan. Every later scan reads the record again, so the link survives restarts
+and Find WoW. When the shortcut no longer exists, detection still searches
+its folder but links nothing to it.
+
 Detection runs in this order:
 
 1. Registry discovery across every prefix in known Steam libraries, Lutris
    and Bottles locations, plus explicit custom and shortcut prefix references.
 2. Non-Steam shortcuts pointing at game clients, supported launchers or WoW
    folders. Registry results retain priority when both find the same install.
-3. Known game-folder locations and removable media, only when the first two
-   passes and explicit custom paths find no confirmed or likely installation.
+3. Known game-folder locations, only when the first two passes and explicit
+   custom paths find no confirmed or likely installation.
+4. Removable media, every time. A WoW folder on a card is found even when a
+   shortcut or registry already found another installation. When another
+   source finds the same folder, that source wins.
 
 Steam prefixes do not need to match a live shortcut appId. Shared and named
 prefixes, including symlinks, are searched too. Physical prefixes are read
@@ -207,7 +233,10 @@ an explicit WoW product command and prefix can link through registry evidence.
 Executable ancestry is a discovery hint; without an explicit environment
 override, Steam's appId prefix determines the runtime association. A known-folder
 fallback alone never links an unrelated Steam entry. Each scan refreshes
-these links and removes stale ones without deleting installations.
+these links and removes stale ones without deleting installations. An
+installation the scan doesn't find because its folder can't be reached,
+such as one on a card that's out, keeps its links until a scan finds it
+again. An installation the scan can reach but doesn't find loses them.
 
 The WoW client choice on Steam's Play button needs one WoW root for the
 shortcut. When discovery links several roots, a canonical shortcut path to

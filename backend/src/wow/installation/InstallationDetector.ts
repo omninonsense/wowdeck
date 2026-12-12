@@ -13,7 +13,7 @@
 
 import { prefixRegistryDiscoveries } from "./PrefixRegistry";
 import { readSteamShortcuts, shortcutPrefixes, shortcutPrefixOverrides, isWowShortcut, type SteamShortcut } from "./SteamShortcuts";
-import { realpath } from "node:fs/promises";
+import { bunFile, realpath } from "../fs/disk";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { SteamGameLink } from "../../api/contracts";
 import type { WowInstallation } from "../models";
@@ -31,9 +31,17 @@ export interface DetectionOptions {
   homeDir: string;
   /** User-configured paths: may be a WoW root, a flavor dir, or a prefix root. */
   customPaths?: string[];
+  /**
+   * WoW folders a Battle.net shortcut installs into (Install WoW's
+   * downloads): searched like that shortcut's own folders, and what they
+   * hold is linked to it by the same rule.
+   */
+  shortcutFolders?: { appId: number; folder: string }[];
   scanSteam?: boolean;
   scanRemovableMedia?: boolean;
-  /** The user's removable media dir (default: /run/media/<user>). */
+  /** Where removable drives mount (default: /run/media). */
+  removableMediaRoot?: string;
+  /** The user's removable media dir (default: <removableMediaRoot>/<user>). */
   removableMediaBase?: string;
 }
 
@@ -298,7 +306,8 @@ export class InstallationDetector {
   }
 
   /**
-   * Registry and shortcut candidates, then known locations when needed, deduplicated
+   * Registry and shortcut candidates, known locations when needed and removable media
+   * always, deduplicated
    * by path with the most specific detection source kept. Includes
    * addon-data candidates so the UI can offer them for manual confirmation.
    */
@@ -311,11 +320,15 @@ export class InstallationDetector {
     const primary = roots.filter(r => ["prefix-registry", "steam-shortcut", "custom"].includes(r.source));
     const fallback = roots.filter(r => !primary.includes(r));
     primary.sort((a, b) => ["prefix-registry", "steam-shortcut", "custom"].indexOf(a.source) - ["prefix-registry", "steam-shortcut", "custom"].indexOf(b.source));
-    for (const phase of [primary, fallback]) {
-      if (phase === fallback) {
-        if ([...byLocation.values()].some(c => AUTO_REGISTER_TIERS.includes(c.validity))) break;
-        for (const path of await this.removableRoots()) phase.push({ path, source: "removable", sources: new Set(["removable"]) });
-      }
+    // Removable media is always searched: an install found elsewhere must not hide a card's
+    // WoW folder. Its priority keeps it below every other source in dedup.
+    const removable: typeof roots = (await this.removableRoots()).map(path => ({
+      path,
+      source: "removable",
+      sources: new Set<DetectionSource>(["removable"]),
+    }));
+    for (const phase of [primary, fallback, removable]) {
+      if (phase === fallback && [...byLocation.values()].some(c => AUTO_REGISTER_TIERS.includes(c.validity))) continue;
       for (const { path: root, source, sources, games = [] } of phase) {
         for (const flavor of await findFlavorDirs(root)) {
           const clientType = getClientTypeForFolderName(
@@ -407,6 +420,10 @@ export class InstallationDetector {
 
     // Steam proton prefixes
     if (this.options.scanSteam !== false) {
+      for (const { appId, folder } of this.options.shortcutFolders ?? []) {
+        const shortcut = shortcuts.find((candidate) => candidate.appId === appId);
+        addRoot(folder, "steam-shortcut", shortcut && isWowShortcut(shortcut) && shortcut.name ? [{ appId, name: shortcut.name }] : []);
+      }
       for (const shortcut of shortcuts) {
         for (const prefix of shortcutPrefixes(shortcut)) prefixes.add(prefix);
         for (const rawPath of [shortcut.exe, shortcut.startDir]) {
@@ -471,13 +488,23 @@ export class InstallationDetector {
     return roots;
   }
 
+  /**
+   * Each drive mounted in the user's media folder (SteamOS:
+   * /run/media/<user>/<label>) or straight in the media folder (older
+   * SteamOS: /run/media/mmcblk0p1), and each folder at its top.
+   */
   private async removableRoots(): Promise<string[]> {
     const roots: string[] = [];
     if (this.options.scanRemovableMedia !== false) {
+      const mediaRoot = this.options.removableMediaRoot ?? "/run/media";
       const userMedia =
         this.options.removableMediaBase ??
-        join("/run/media", this.options.homeDir.replace(/\/+$/, "").split("/").pop() ?? "");
-      for (const mount of await listDirectory(userMedia)) {
+        join(mediaRoot, this.options.homeDir.replace(/\/+$/, "").split("/").pop() ?? "");
+      const mounts = [
+        ...(await listDirectory(userMedia)),
+        ...(await listDirectory(mediaRoot)).filter((entry) => entry.path !== userMedia),
+      ];
+      for (const mount of mounts) {
         if (!mount.isDirectory) {
           continue;
         }
@@ -528,7 +555,7 @@ export class InstallationDetector {
     for (const root of this.steamHomes()) {
       for (const user of await listDirectory(join(root, "userdata"))) {
         if (!user.isDirectory) continue;
-        const file = Bun.file(join(user.path, "config/shortcuts.vdf"));
+        const file = bunFile(join(user.path, "config/shortcuts.vdf"));
         try {
           shortcuts.push(...readSteamShortcuts(await file.bytes()));
           read = true;

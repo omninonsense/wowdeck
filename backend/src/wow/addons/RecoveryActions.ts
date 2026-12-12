@@ -13,7 +13,7 @@
  * can't be cleared keeps the block.
  */
 
-import { rmdirSync } from "node:fs";
+import { rmdirSync } from "../fs/disk";
 import { join } from "node:path";
 import type { RecoveryRetryResult, RecoveryVerifyResult } from "../../api/contracts";
 import type { StageFs } from "../fs/StageFs";

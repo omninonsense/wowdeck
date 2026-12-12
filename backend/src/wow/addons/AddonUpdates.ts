@@ -16,7 +16,10 @@
  * provider metadata sync and updating one addon.
  */
 
-import type { Addon, AutoUpdateResult, OperationResult, UpdateAllProgress } from "../../api/contracts";
+import type { Addon, AutoUpdateResult, EventMap, OperationResult, SourceCheckFailure, UpdateAllProgress, UpdateSummaryEntry } from "../../api/contracts";
+
+export type { UpdateSummaryEntry };
+import { InstallationUnavailableError } from "../errors";
 import type { WowInstallation } from "../models";
 import { CompanionSyncCoordinator } from "../notifications/CompanionSync";
 import type { ProviderRegistry } from "../providers/provider-registry";
@@ -26,12 +29,17 @@ import { detectGameRunning, type GameRunning } from "../wtf/GameProcessGuard";
 import type { AddonRecord } from "./AddonRecords";
 import type { AddonService } from "./AddonService";
 import { updateStatus } from "./addonStatus";
+import { count, secondsText } from "./sourceCall";
 
 export interface AddonUpdatesEvents {
   /** An automatic update ran (WF-02). */
   autoUpdated?: (result: AutoUpdateResult) => void;
   /** How far an Update all run has got (addons.updateAllProgress). */
   updateAllProgress?: (progress: UpdateAllProgress) => void;
+  /** A check pass started or ended (addons.checking, #399). */
+  checking?: (state: EventMap["addons.checking"]) => void;
+  /** Where the running pass is: an installation, a source's call (addons.checkProgress, #398). */
+  checkProgress?: (progress: EventMap["addons.checkProgress"]) => void;
 }
 
 export interface CheckOptions {
@@ -42,13 +50,19 @@ export interface CheckOptions {
 }
 
 /** How checking one installation went: what the providers answered, or why it failed. */
-type CheckOutcome = { updated: number; failed: number } | { error: unknown };
+type CheckOutcome = CheckCounts | { error: unknown };
 
-/** Updates waiting in one installation (Steam game-page section). */
-export interface UpdateSummaryEntry {
-  installationId: string;
-  displayName: string;
-  updates: number;
+/** What the sources answered for one installation: `failures` names each source that failed and why. */
+type CheckCounts = { updated: number; failed: number; failures: SourceCheckFailure[] };
+
+/** The failures across a check's outcomes. */
+function failuresOf(outcomes: Map<string, CheckOutcome>): SourceCheckFailure[] {
+  return [...outcomes.values()].flatMap((outcome) => ("failures" in outcome ? outcome.failures : []));
+}
+
+/** A check that skipped its installation because the folder couldn't be reached. */
+function skippedUnavailable(outcome: CheckOutcome): boolean {
+  return "error" in outcome && outcome.error instanceof InstallationUnavailableError;
 }
 
 export class AddonUpdates {
@@ -64,6 +78,8 @@ export class AddonUpdates {
     private registry: ProviderRegistry,
     private store: Pick<StateStore, "settings" | "updateSettings">,
     private events: AddonUpdatesEvents = {},
+    /** Milliseconds from a fixed start, for the pass's running time (#398); tests pass a fake. */
+    private clock: () => number = () => performance.now(),
   ) {
     this.companion = new CompanionSyncCoordinator(service, this);
   }
@@ -77,26 +93,79 @@ export class AddonUpdates {
     return this.service.addonsFor(installation.id).filter((addon) => updateStatus(addon, this.registry).canUpdate);
   }
 
-  /** My Addons' refresh: check the installation, then list it (addons.refresh). */
-  async refresh(installation: WowInstallation): Promise<{ addons: Addon[]; updated: number; failed: number }> {
-    const outcome = (await this.#check([installation])).get(installation.id)!;
+  /**
+   * Check the installation, then list it (addons.refresh). With
+   * `everyInstallation` (My Addons' Check for updates, #399): every
+   * installation, this one first, then automatic updates, as the Steam
+   * page's check runs them. Without it (Options' Rescan): this one only.
+   * `updated` and `failed` count this installation's addons; `failures`
+   * names the sources that failed in every installation checked.
+   */
+  async refresh(installation: WowInstallation, everyInstallation = false): Promise<{ addons: Addon[] } & CheckCounts> {
+    const others = everyInstallation ? this.service.installations.list().filter((i) => i.id !== installation.id) : [];
+    const outcomes = await this.#check([installation, ...others]);
+    const outcome = outcomes.get(installation.id)!;
+    if (everyInstallation) {
+      await this.autoUpdate();
+    }
     if ("error" in outcome) {
       throw outcome.error;
     }
-    return { addons: await this.service.listAddons(installation), ...outcome };
+    // The counts are this installation's; the failed sources, every installation's it checked (#398).
+    return { addons: await this.service.listAddons(installation), ...outcome, failures: failuresOf(outcomes) };
   }
 
   /**
    * Check every installation (manual: quiet ones too), then run automatic
    * updates unless asked not to. Each caller asks for automatic updates
-   * itself; concurrent callers share that run as well.
+   * itself; concurrent callers share that run as well. Answers the sources
+   * that failed, and why.
    */
-  async checkAll(options: CheckOptions = {}): Promise<void> {
+  async checkAll(options: CheckOptions = {}): Promise<SourceCheckFailure[]> {
     const installations = options.manual === true ? this.service.installations.list() : this.service.installations.automatic();
-    await this.#check(installations);
+    const outcomes = await this.#check(installations);
     if (options.autoUpdate !== false) {
       await this.autoUpdate();
     }
+    return failuresOf(outcomes);
+  }
+
+  /**
+   * The installations a check skipped because their folders
+   * couldn't be reached, and that no check has reached since: each is
+   * checked once when its folder is back (resume).
+   */
+  readonly #missed = new Set<string>();
+
+  /**
+   * An installation's folder is back: the automatic check it missed while
+   * it was out, then automatic updates, as that check would have run them.
+   * Nothing when it missed none or a check has reached it since; at most
+   * once per check missed.
+   */
+  async resume(installationId: string): Promise<void> {
+    if (!this.#missed.has(installationId)) {
+      return;
+    }
+    // A pass of its own once the running one ends: that one may have
+    // skipped it before the folder came back, or reached it since.
+    const pass = await this.#checking.runAfterPending(async () => {
+      const installation = this.service.installations.automatic().find((i) => i.id === installationId);
+      if (!this.#missed.delete(installationId) || !installation) {
+        return new Map<string, CheckOutcome>();
+      }
+      return this.#pass([installation]);
+    });
+    const outcome = pass.get(installationId);
+    if (!outcome) {
+      return;
+    }
+    if (skippedUnavailable(outcome)) {
+      // Out again before its turn came: it waits for the next return.
+      this.#missed.add(installationId);
+      return;
+    }
+    await this.autoUpdate();
   }
 
   /**
@@ -126,10 +195,37 @@ export class AddonUpdates {
    * go on.
    */
   async #pass(installations: WowInstallation[]): Promise<Map<string, CheckOutcome>> {
+    // Every surface follows the pass, whichever one started it (#399).
+    const installationIds = installations.map((i) => i.id);
+    this.events.checking?.({ running: true, installationIds });
+    const started = this.clock();
+    try {
+      return await this.#checkEach(installations, started);
+    } finally {
+      this.events.checking?.({ running: false, installationIds });
+    }
+  }
+
+  /** The pass's checks, one installation after another. */
+  async #checkEach(installations: WowInstallation[], started: number): Promise<Map<string, CheckOutcome>> {
     const outcomes = new Map<string, CheckOutcome>();
     for (const installation of installations) {
       try {
-        outcomes.set(installation.id, await this.#checkInstallation(installation));
+        // An unavailable one is skipped, not failed: the installations module logs it once.
+        await this.service.installations.requireAvailable(installation);
+      } catch (error) {
+        outcomes.set(installation.id, { error });
+        // Recorded now, not when the pass ends: its card may come back
+        // while a later installation is being checked (resume).
+        if (error instanceof InstallationUnavailableError) {
+          this.#missed.add(installation.id);
+        }
+        continue;
+      }
+      try {
+        // Reached: a check it missed while out is made up by this one.
+        this.#missed.delete(installation.id);
+        outcomes.set(installation.id, await this.#checkInstallation(installation, started));
       } catch (error) {
         console.error(`[check] update check failed for ${installation.displayName}: ${String(error)}`);
         outcomes.set(installation.id, { error });
@@ -140,19 +236,40 @@ export class AddonUpdates {
 
   /**
    * Check one installation. Its companion data is rewritten even when the
-   * check fails: the addons it already knows still count.
+   * check fails: the addons it already knows still count. Its progress
+   * goes out as it starts and as each source's call starts and ends
+   * (`passStarted` gives the pass's running time); one log line gives its
+   * total.
    */
-  async #checkInstallation(installation: WowInstallation): Promise<{ updated: number; failed: number }> {
+  async #checkInstallation(installation: WowInstallation, passStarted: number): Promise<CheckCounts> {
+    // Sends where the pass is, and answers the clock's reading it sent.
+    const reportProgress = (providerId: string | null): number => {
+      const now = this.clock();
+      this.events.checkProgress?.({
+        installationId: installation.id,
+        displayName: installation.displayName,
+        providerId,
+        elapsedMs: Math.max(0, Math.round(now - passStarted)),
+      });
+      return now;
+    };
+    const started = reportProgress(null);
     try {
       await this.service.scanInstallation(installation);
-      return await this.service.refreshMetadata(installation);
+      const counts = await this.service.refreshMetadata(installation, reportProgress);
+      console.error(
+        `[check] ${installation.displayName}: checked ${count(counts.updated + counts.failed, "addon")} ` +
+          `in ${secondsText(this.clock() - started)}, ${counts.failed} failed`,
+      );
+      return counts;
     } finally {
       await this.companion.regenerate([installation.id]);
     }
   }
 
-  /** Update all in one installation, from what the last check found. */
+  /** Update all in one installation, from what the last check found. Refused while its folder can't be reached. */
   async updateAll(installation: WowInstallation): Promise<OperationResult[]> {
+    await this.service.installations.requireAvailable(installation);
     return this.#updateCandidates(this.eligibleFor(installation));
   }
 
@@ -161,11 +278,13 @@ export class AddonUpdates {
    * Clients"): each is checked first, since only the selected one is
    * refreshed when its list is shown and another one's metadata may be
    * days old. No automatic update in the check: everything is updated
-   * right after, as one run with one total.
+   * right after, as one run with one total. An unavailable installation is
+   * skipped, not failed: its addons wait until its folder is back.
    */
   async updateAllInstallations(): Promise<OperationResult[]> {
     await this.checkAll({ autoUpdate: false, manual: true });
-    return this.#updateCandidates(this.service.installations.list().flatMap((installation) => this.eligibleFor(installation)));
+    const reachable = await this.service.installations.reachable(this.service.installations.list());
+    return this.#updateCandidates(reachable.flatMap((installation) => this.eligibleFor(installation)));
   }
 
   /**
@@ -203,17 +322,22 @@ export class AddonUpdates {
    * Updates waiting per installation that takes part in automatic checks
    * (Steam game-page section, BEYOND-05; the update toast), counted like
    * Update all (eligibleFor). Checked first when asked; otherwise from what
-   * the last check found.
+   * the last check found. An unavailable installation is left out: its
+   * updates can't run until its folder is back. `failures`: the sources
+   * the check couldn't ask (#398), empty without `refresh`.
    */
-  async updateSummary(refresh = false, manual = false): Promise<UpdateSummaryEntry[]> {
-    if (refresh) {
-      await this.checkAll({ manual });
-    }
-    return this.service.installations.automatic().map((installation) => ({
+  async updateSummary(
+    refresh = false,
+    manual = false,
+  ): Promise<{ installations: UpdateSummaryEntry[]; failures: SourceCheckFailure[] }> {
+    const failures = refresh ? await this.checkAll({ manual }) : [];
+    const reachable = await this.service.installations.reachable(this.service.installations.automatic());
+    const installations = reachable.map((installation) => ({
       installationId: installation.id,
       displayName: installation.displayName,
       updates: this.eligibleFor(installation).length,
     }));
+    return { installations, failures };
   }
 
   /**
@@ -235,9 +359,8 @@ export class AddonUpdates {
 
   async #runAutoUpdate(detect: () => Promise<GameRunning>): Promise<AutoUpdateResult | null> {
     const automatic = (installationId: string) => this.service.installations.automatic().some((i) => i.id === installationId);
-    // A recovery-required installation is refused (its addons are not candidates).
-    const candidates = this.service.installations
-      .automatic()
+    // An unavailable or recovery-required installation is refused (its addons are not candidates).
+    const candidates = (await this.service.installations.reachable(this.service.installations.automatic()))
       .filter((i) => !this.service.recovery.required(i.id))
       .flatMap((installation) => this.service.addonsFor(installation.id).filter((a) => updateStatus(a, this.registry).canAutoUpdate));
     if (candidates.length === 0) {

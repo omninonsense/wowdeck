@@ -19,11 +19,26 @@ import type { CurseForgeProvider } from "../../wow/providers/curseforge/CurseFor
 import type { StateStore } from "../../wow/storage/StateStore";
 import type { WtfBackupService } from "../../wow/wtf/WtfBackupService";
 import type { WtfJobRunner, WtfJobTarget } from "../../wow/wtf/WtfJobRunner";
+import type { WtfStartupRecovery } from "../../wow/wtf/WtfStartupRecovery";
 import type { RecentErrorsBuffer } from "../../diagnostics/RecentErrors";
 import type { About } from "../../about/About";
 
 export interface HandlerDeps {
+  /** Install WoW: Battle.nets, clients, the install run and the client download. */
+  installWow: import("../../wow/install/InstallWow").InstallWow;
+  /** Install WoW's location page: the WoW folders offered and the player's own pick checked. */
+  wowFolders: import("../../wow/install/WowFolders").WowFolders;
+  /** Adopt: a card set up on another machine gets its shortcut here (install.adoptable, install.adopt). */
+  cardAdopt: import("../../wow/install/CardAdopt").CardAdopt;
+  /** The card module: cards getting ready, cards at a new mount path (install.cardsGettingReady, install.cardsMoved, launch.state). */
+  cards: import("../../wow/cards/Cards").Cards;
+  /** Install WoW's location page: the room each client needs, from Blizzard's patch data. */
+  clientSizes: import("../../wow/install/ClientSize").ClientSizes;
+  /** Install WoW's shortcut artwork, from the catalogue's pinned files (install.artwork). */
+  artwork: import("../../wow/install/ArtworkDownloads").ArtworkDownloads;
   launch: import("../../wow/launch/LaunchService").LaunchService;
+  /** Install WoW's read-back of the shortcut it created (install.shortcut). */
+  shortcutReadBack: import("../../wow/install/ShortcutReadBack").ShortcutReadBack;
   /** The linked games and Show in Steam (GLOSSARY: Linked game). */
   linkedGames: import("../../wow/installation/LinkedGames").LinkedGameList;
   tsmData: import("../../wow/tsm/TradeSkillMasterData").TradeSkillMasterData;
@@ -55,6 +70,8 @@ export interface HandlerDeps {
   wtfJobs: WtfJobRunner;
   /** The WTF job target for an installation. */
   wtfJobTarget: (installationId: string) => WtfJobTarget;
+  /** Each installation's WTF startup recovery, which a WTF job waits for. */
+  wtfRecovery: WtfStartupRecovery;
   recentErrors: RecentErrorsBuffer;
   /** Options › About (about.get). */
   about: About;

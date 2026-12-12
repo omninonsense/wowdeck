@@ -10,7 +10,7 @@
  * onGitHubAsk), so About makes no network calls of its own.
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile } from "../wow/fs/disk";
 import { join } from "node:path";
 import type { AboutInfo } from "../api/contracts";
 import { FetchedFile, type FetchedFileOptions } from "./FetchedFile";

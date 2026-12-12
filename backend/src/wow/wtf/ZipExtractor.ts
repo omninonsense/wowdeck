@@ -14,8 +14,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { closeSync, mkdirSync, open, openSync, writeSync } from "../fs/disk";
 import { dirname } from "node:path";
 import { readZipEntries } from "../archives/ZipFile";
 import { consumeZipEntry, ZipEntrySizeError } from "../archives/ZipEntryStream";

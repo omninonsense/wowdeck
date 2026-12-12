@@ -9,7 +9,7 @@
  * on providers and skips files; this one must notice any change.
  */
 
-import { lstat, readdir, readlink } from "node:fs/promises";
+import { lstat, readdir, readlink } from "../fs/disk";
 import { join } from "node:path";
 import type { StageFs } from "../fs/StageFs";
 

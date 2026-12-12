@@ -10,7 +10,7 @@
  * with the kept folders (keptRelease, restoredSource).
  */
 import { join } from "node:path";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "../fs/disk";
 import type { WowInstallation } from "../models";
 import type { AddonPatch, AddonRecord } from "./AddonRecords";
 import { installsByArchive } from "./archiveMatch";

@@ -6,6 +6,28 @@ What's new in each version of WoWDeck Addon Manager. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
+### Added
+
+- With no WoW yet, Install WoW at the top of Set up WoW downloads the client you pick in Steam's language, without signing in to Battle.net.
+- Install WoW uses your Battle.net or sets up one with the art you pick; WoW on an SD card plays on any Deck.
+- Set up WoW and that Battle.net's Steam page show the client's download progress, with Pause, Resume and Cancel.
+- That Battle.net's library tile shows the download's progress, and with Play starts WoW on, its Play reads Installing…
+
+### Changed
+
+- When a check for updates can't reach an addon source, the notification names the source and says why.
+- With no WoW yet, a Set up tab replaces My Addons and Get Addons, with Find WoW installations and Add WoW folder as rows like in Options.
+
+### Fixed
+
+- On DroidDeck 0.8 and later, WoWDeck starts instead of saying it couldn't start.
+- A WoW installation on an SD card that's out shows Not inserted, keeps its addons and Steam games, and comes back with the card.
+- Removing a WoW installation takes WoWDeck off its games' Steam pages, tiles and Play without restarting Steam.
+- Check for updates in My Addons now checks every WoW installation. My Addons, WoW's Steam page and its tile show any check running, and what a slow one is waiting on.
+- Checking for updates right after the Deck wakes on another network no longer stalls on one addon source.
+
 ## [1.4.0] - 2026-11-29
 
 ### Added
@@ -237,7 +259,8 @@ First release.
 - Back up and restore your WoW settings.
 - Import and export addon lists that WowUp understands.
 
-[Unreleased]: https://github.com/sigboe/wowdeck/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/sigboe/wowdeck/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/sigboe/wowdeck/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sigboe/wowdeck/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/sigboe/wowdeck/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sigboe/wowdeck/compare/v1.2.0...v1.2.1

@@ -9,6 +9,7 @@
  */
 
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { stat, unlink, writeFile } from "../fs/disk";
 import { WtfBackupError } from "./errors";
 
 export const WTF_DIR_NAME = "WTF";
@@ -69,7 +70,6 @@ export function backupFileName(epochMs: number): string {
  * WTF or Interface folder (a restore replaces WTF wholesale).
  */
 export async function validateBackupDir(dir: string, installationLocations: string[]): Promise<string> {
-  const { stat, unlink, writeFile } = await import("node:fs/promises");
   if (dir.includes("\0") || !isAbsolute(dir)) {
     throw new WtfBackupError("backup_dir_invalid", "Choose a full folder path.");
   }

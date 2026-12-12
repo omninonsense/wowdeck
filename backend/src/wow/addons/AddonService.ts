@@ -8,7 +8,7 @@
  * See docs/wowup-provenance.md.
  */
 
-import type { Addon, AddonOperation, OperationResult } from "../../api/contracts";
+import type { Addon, AddonOperation, InstallationRecoveryStatus, OperationResult, SourceCheckFailure } from "../../api/contracts";
 import type { ArchiveMatch, ArchivePreview, RecoveryRetryResult, RecoveryVerifyResult } from "../../api/contracts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +18,8 @@ import { AddonChannelType, AddonDependencyType, type AddonProviderType } from ".
 import type { Toc } from "../toc/toc";
 import type { AddonProvider, ScanMatch } from "../providers/addon-provider";
 import type { SourceRequest } from "../catalogue/Catalogue";
-import { InstallError, NotFoundError, RecoveryRequiredError, ValidationError } from "../errors";
+import { InstallError, InstallationUnavailableError, NotFoundError, RecoveryRequiredError, ValidationError } from "../errors";
+import { gameFolderAway } from "./TransactionRecovery";
 import type { ProviderRegistry } from "../providers/provider-registry";
 import type { StateStore } from "../storage/StateStore";
 import { recordFolders, type AddonPatch, type AddonRecord, type AddonRecordReader, type AddonRecords } from "./AddonRecords";
@@ -52,6 +53,8 @@ import {
   takesOverRecord,
 } from "../tsm/TradeSkillMasterFolders";
 import { needsUpdate, updateStatus } from "./addonStatus";
+import { traceSourceCall } from "./sourceCall";
+import { asCheckRequests, CHECK_REQUEST_TIMEOUT_MS } from "../net/checkRequests";
 import {
   WARNING_FOLDERS_MISSING,
   WARNING_NOT_ON_PROVIDER,
@@ -256,6 +259,8 @@ export class AddonService {
   readonly installations: InstallationService;
   /** Addon list export and import, WowUp-compatible (AddonListPortability). */
   readonly portability: AddonListPortability;
+  /** The attempt timeout of a check's requests to the sources (checkRequests.ts); tests shorten it. */
+  checkRequestTimeoutMs = CHECK_REQUEST_TIMEOUT_MS;
 
   constructor(
     store: StateStore,
@@ -283,7 +288,11 @@ export class AddonService {
 
   // ---- scanning ----
 
-  /** Full scan: folders, fingerprints, provider matching; reconciles records. */
+  /**
+   * Full scan: folders, fingerprints, provider matching; reconciles records.
+   * Run by the update check, so the sources' requests are check requests
+   * (checkRequests.ts).
+   */
   async scanInstallation(installation: WowInstallation): Promise<AddonRecord[]> {
     return this.#gate.change(installation.id, async (records, installation) => {
       await repairSharedFolders(records, installation);
@@ -300,7 +309,8 @@ export class AddonService {
           !isReservedFolder(f.name, provider.name, tradeSkillMasterUsable) &&
           !records.forInstallation(installation.id).some((r) => r.isIgnored && recordFolders(r).includes(f.name)));
         try {
-          for (const [folderName, match] of await provider.scan(installation, unmatched)) {
+          const found = await asCheckRequests(this.checkRequestTimeoutMs, () => provider.scan(installation, unmatched));
+          for (const [folderName, match] of found) {
             if (!matches.has(folderName)) {
               matches.set(folderName, match);
             }
@@ -709,12 +719,18 @@ export class AddonService {
   /**
    * Ask the providers for the latest release of every managed addon in an
    * installation and record what they say. Run by the update check
-   * (AddonUpdates), after a scan.
+   * (AddonUpdates), after a scan. `onSource` hears each source's call start
+   * (its id) and end (null), for the check's progress (#398); each call is
+   * logged (traceSourceCall), and `failures` names every source that
+   * failed and why. The calls are check requests (checkRequests.ts).
    */
-  async refreshMetadata(installation: WowInstallation): Promise<{ updated: number; failed: number }> {
+  async refreshMetadata(
+    installation: WowInstallation,
+    onSource?: (providerId: string | null) => void,
+  ): Promise<{ updated: number; failed: number; failures: SourceCheckFailure[] }> {
     return this.#gate.change(installation.id, async (records, installation) => {
       const managed = records.forInstallation(installation.id).filter((a) => !!a.providerName && !a.isIgnored);
-      let failed = 0;
+      const failures: SourceCheckFailure[] = [];
 
       const byProvider = new Map<string, AddonRecord[]>();
       for (const addon of managed) {
@@ -728,45 +744,55 @@ export class AddonService {
         if (!provider?.getAll) {
           continue;
         }
-        try {
-          const { searchResults, errors } = await provider.getAll(installation, addons.map((a) => a.externalId!));
-          const patches: { id: string; patch: AddonPatch }[] = [];
-          // Only a clean answer can say an addon is gone; a partial
-          // failure leaves every warning as it was.
-          if (errors.length === 0) {
-            const returned = new Set(searchResults.map((r) => r.externalId));
-            for (const addon of addons) {
-              if (!returned.has(addon.externalId!) && addon.warningType !== WARNING_FOLDERS_MISSING) {
-                patches.push({ id: addon.id, patch: { warningType: WARNING_NOT_ON_PROVIDER } });
-              }
-            }
-          }
-          for (const result of searchResults) {
-            const addon = addons.find((a) => a.externalId === result.externalId);
-            if (!addon) {
-              continue;
-            }
-            const file = updateCandidate(result.files, addon);
-            patches.push({
-              id: addon.id,
-              patch: {
-                ...releaseMetadata(addon, result.files, file),
-                downloadUrl: file?.downloadUrl ?? addon.downloadUrl,
-                releasedAt: file?.releaseDate ? new Date(file.releaseDate).getTime() : addon.releasedAt,
-                summary: result.summary ?? addon.summary,
-                thumbnailUrl: result.thumbnailUrl ?? addon.thumbnailUrl,
-                ...(addon.warningType === WARNING_NOT_ON_PROVIDER ? { warningType: undefined } : {}),
-              },
-            });
-          }
-          records.patchMany(patches);
-        } catch (err) {
-          failed += addons.length;
-          console.error(`[service] refresh failed for ${providerName}: ${String(err)}`);
+        onSource?.(providerName);
+        const answer = await traceSourceCall(installation.displayName, providerName, addons.length, () =>
+          asCheckRequests(this.checkRequestTimeoutMs, () => provider.getAll!(installation, addons.map((a) => a.externalId!))),
+        );
+        onSource?.(null);
+        if (!answer.ok) {
+          failures.push({ installationId: installation.id, providerId: providerName, addons: addons.length, reason: answer.reason });
+          continue;
         }
+        const { searchResults, errors } = answer.value;
+        if (answer.partial) {
+          // Requests it couldn't answer: the addons it left out failed, at least one.
+          const unanswered = Math.max(1, addons.length - searchResults.length);
+          failures.push({ installationId: installation.id, providerId: providerName, addons: unanswered, reason: answer.partial });
+        }
+        const patches: { id: string; patch: AddonPatch }[] = [];
+        // Only a clean answer can say an addon is gone; a partial
+        // failure leaves every warning as it was.
+        if (errors.length === 0) {
+          const returned = new Set(searchResults.map((r) => r.externalId));
+          for (const addon of addons) {
+            if (!returned.has(addon.externalId!) && addon.warningType !== WARNING_FOLDERS_MISSING) {
+              patches.push({ id: addon.id, patch: { warningType: WARNING_NOT_ON_PROVIDER } });
+            }
+          }
+        }
+        for (const result of searchResults) {
+          const addon = addons.find((a) => a.externalId === result.externalId);
+          if (!addon) {
+            continue;
+          }
+          const file = updateCandidate(result.files, addon);
+          patches.push({
+            id: addon.id,
+            patch: {
+              ...releaseMetadata(addon, result.files, file),
+              downloadUrl: file?.downloadUrl ?? addon.downloadUrl,
+              releasedAt: file?.releaseDate ? new Date(file.releaseDate).getTime() : addon.releasedAt,
+              summary: result.summary ?? addon.summary,
+              thumbnailUrl: result.thumbnailUrl ?? addon.thumbnailUrl,
+              ...(addon.warningType === WARNING_NOT_ON_PROVIDER ? { warningType: undefined } : {}),
+            },
+          });
+        }
+        records.patchMany(patches);
       }
 
-      return { updated: managed.length - failed, failed };
+      const failed = failures.reduce((n, f) => n + f.addons, 0);
+      return { updated: managed.length - failed, failed, failures };
     });
   }
 
@@ -1410,6 +1436,8 @@ export class AddonService {
     importString: string,
     installation: WowInstallation,
   ): Promise<{ operations: OperationResult[]; error: { code: string; message: string } | null }> {
+    // Refused as a whole while its folder is out, not as a failure per entry.
+    await this.installations.requireAvailable(installation);
     const preview = this.portability.preview(importString, installation);
     if (preview.error) {
       return { operations: [], error: preview.error };
@@ -1616,9 +1644,11 @@ export class AddonService {
    * guarded turn, so a running or queued addon change finishes first and
    * none can stop in the installation between the check and the removal.
    * `removeEntry` drops it from the list; its addon records go with it.
+   * An unavailable one is removed even when recovery required: nothing on
+   * its folder is touched, and its recovery information stays (AddonGate).
    */
   removeInstallation(installationId: string, removeEntry: () => void): Promise<void> {
-    return this.#gate.change(installationId, (records) => {
+    return this.#gate.remove(installationId, (records) => {
       removeEntry();
       records.removeForInstallation(installationId);
     });
@@ -1675,15 +1705,28 @@ export class AddonService {
   // ---- recovery ----
 
   /**
+   * Every installation's recovery status (installations.recoveryStatus).
+   * An unavailable one reads "ready" while its folder is out: its recovery
+   * waits until the folder is back, its markers kept as they are (ADR 0006).
+   */
+  async recoveryStatuses(): Promise<InstallationRecoveryStatus[]> {
+    const installations = this.installations.list();
+    const reachable = new Set((await this.installations.reachable(installations)).map((i) => i.id));
+    return installations.map((i) =>
+      reachable.has(i.id) ? this.recovery.status(i.id) : { installationId: i.id, status: "ready" },
+    );
+  }
+
+  /**
    * Retry recovery (ADR 0006, #108): only on the player's request, in a
    * turn of the addon change queue, so no other change runs meanwhile. The
    * evidence is checked again before anything is touched; a refusal is a
    * result, never a throw. Unknown installation: NotFoundError.
    */
   async retryRecovery(installationId: string): Promise<RecoveryRetryResult> {
-    const result = await this.#gate.recover(installationId, (records, installation) =>
-      this.#recoveryActions.retry(records, installation),
-    );
+    const result = await this.#gate
+      .recover(installationId, (records, installation) => this.#recoveryActions.retry(records, installation))
+      .catch((error: unknown) => ({ ...this.#outOfReach(installationId, error), restored: [] }));
     if (result.restored.length > 0) {
       this.events.addonsChanged([]);
     }
@@ -1698,13 +1741,23 @@ export class AddonService {
    * NotFoundError.
    */
   async verifyRecovery(installationId: string): Promise<RecoveryVerifyResult> {
-    const result = await this.#gate.recover(installationId, (records, installation) =>
-      this.#recoveryActions.verify(records, installation),
-    );
+    const result = await this.#gate
+      .recover(installationId, (records, installation) => this.#recoveryActions.verify(records, installation))
+      .catch((error: unknown) => ({ ...this.#outOfReach(installationId, error), verified: [] }));
     if (result.verified.length > 0) {
       this.events.addonsChanged([]);
     }
     return result;
+  }
+
+  /**
+   * Retry and Verify recovery while the installation's folder can't be
+   * reached: refused as a result, the way recovery refuses a missing game
+   * folder, with nothing read or changed. Any other error is thrown on.
+   */
+  #outOfReach(installationId: string, error: unknown) {
+    if (!(error instanceof InstallationUnavailableError)) throw error;
+    return { installationId, status: "refused" as const, ...gameFolderAway(this.installations.require(installationId)) };
   }
 
   // ---- diagnostics helpers ----

@@ -18,7 +18,7 @@
  * - never executes anything from the archive (the host tool only unpacks)
  */
 
-import { lstat, open, readdir } from "node:fs/promises";
+import { lstat, open, readdir } from "../fs/disk";
 import { dirname, join } from "node:path";
 import { joinWithin, isSafeArchiveEntryPath, createDirectory, removeDirectory } from "../fs/safe-fs";
 import { InstallError } from "../errors";

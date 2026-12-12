@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import {
+  checkFailureToast,
   dayAndTime,
   dayMonth,
   formatBytes,
@@ -13,6 +14,7 @@ import {
   updateAllRow,
   updateAllToast,
 } from "./text";
+import type { SourceCheckFailureReason } from "../backend/src/api/contracts";
 import type { OperationResult, UpdateAllProgress } from "./types";
 
 describe("copy helpers (C02, C10)", () => {
@@ -42,6 +44,13 @@ describe("copy helpers (C02, C10)", () => {
     expect(formatBytes(2_000_000_000)).toBe("2 GB");
     expect(formatBytes(-1)).toBe("—");
   });
+  test("formatBytes rounding up, for a figure that must never read lower than it is", () => {
+    expect(formatBytes(5_502_694_804, "up")).toBe("5.6 GB");
+    expect(formatBytes(144_363_088_115, "up")).toBe("145 GB");
+    expect(formatBytes(5_000_000_000, "up")).toBe("5 GB");
+    expect(formatBytes(9_960_000_000, "up")).toBe("10 GB");
+    expect(formatBytes(999, "up")).toBe("999 B");
+  });
   test("formatWhen", () => {
     const now = Date.UTC(2026, 9, 14, 12, 0, 0);
     expect(formatWhen(now - 10_000, now)).toBe("just now");
@@ -51,6 +60,42 @@ describe("copy helpers (C02, C10)", () => {
     expect(formatWhen(now - 4 * 86400_000, now)).toBe("4 days ago");
     expect(formatWhen(now - 20 * 86400_000, now)).toBe("24 Sep");
     expect(formatWhen(now + 3_600_000, now)).toBe("14 Oct"); // clock skew: never "-1 hours ago"
+  });
+});
+
+describe("checkFailureToast (#398, C01, C05)", () => {
+  const failure = (providerId: string, addons: number, reason: SourceCheckFailureReason) => ({
+    installationId: "i1",
+    providerId,
+    addons,
+    reason,
+  });
+
+  test("names each source once with its reason in words, never an HTTP code", () => {
+    expect(
+      checkFailureToast([
+        failure("Curse", 4, "rate_limited"),
+        failure("Curse", 2, "rate_limited"),
+        failure("GitHub", 1, "server"),
+        failure("WowInterface", 1, "error"),
+      ]),
+    ).toEqual([
+      "Couldn't check 8 addons for updates",
+      "CurseForge is busy · GitHub had a problem · Something went wrong with WoWInterface · Try again later",
+    ]);
+  });
+
+  test("no connection at all says to check it", () => {
+    expect(checkFailureToast([failure("Curse", 1, "offline")])).toEqual([
+      "Couldn't check 1 addon for updates",
+      "Couldn't reach CurseForge · Check your internet connection",
+    ]);
+  });
+
+  test("keeps what the check found", () => {
+    expect(checkFailureToast([failure("Curse", 6, "timeout")], "2 addon updates")[1]).toBe(
+      "CurseForge timed out · 2 addon updates · Try again later",
+    );
   });
 });
 

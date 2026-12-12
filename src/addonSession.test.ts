@@ -14,9 +14,11 @@ import {
   stateFileRecoveryFor,
   installedAddonFor,
   installationSwitchBlocked,
+  listRefreshing,
   isInstallPending,
   resultInstallLabel,
   resultTags,
+  unavailableActive,
   type AddonSessionDeps,
 } from "./addonSession";
 import { searchDestination } from "./browseDestinations";
@@ -145,6 +147,39 @@ describe("addon session: installations", () => {
     expect(log).toContain("toast Found 3 installations, including 1 you removed");
   });
 
+  test("Find WoW brings back a card's shortcut the player removed before it detects, and says so in its one toast", async () => {
+    const { session, log, fake } = await harness({
+      "installations.detect": { installations: [installation("i1", true)], restored: 0 },
+      "installations.list": { installations: [installation("i1", true)] },
+      "addons.list": { addons: [] },
+    });
+    const cards = createAddonSession({
+      rpc: fake.rpc,
+      toast: (title, body = "") => log.push(body ? `toast ${title} | ${body}` : `toast ${title}`),
+      toastError: () => {},
+      autoUpdateOn: () => false,
+      findCards: async () => {
+        log.push("findCards");
+        return ["World of Warcraft Classic (WoWCard)"];
+      },
+    });
+    log.length = 0;
+
+    await cards.findWow();
+
+    expect(
+      log.filter(
+        (line) =>
+          line === "findCards" || line === "installations.detect" || line.startsWith("toast"),
+      ),
+    ).toEqual([
+      "findCards",
+      "installations.detect",
+      "toast Found 1 installation | Added World of Warcraft Classic (WoWCard) to your library",
+    ]);
+    expect(session.get().findingWow).toBe(false);
+  });
+
   test("the engine says which installation is active, not the list order", async () => {
     const { session } = await harness({
       "installations.list": { installations: [installation("i1"), installation("i2", true)] },
@@ -159,12 +194,13 @@ describe("addon session: installations", () => {
     const { session, log } = await harness({
       "installations.list": { installations: [installation("i1"), installation("i2", true)] },
       "addons.list": { addons: [addon()] },
-      "addons.refresh": { addons: [addon()], updated: 0, failed: 0 },
+      "addons.refresh": { addons: [addon()], updated: 0, failed: 0, failures: [] },
     });
     await session.reloadAll();
     await session.refreshFromProviders();
     expect(log).toContain('addons.list {"installationId":"i2"}');
-    expect(log).toContain('addons.refresh {"installationId":"i2"}');
+    // My Addons' Check for updates checks every installation, as the Steam page's does (#399).
+    expect(log).toContain('addons.refresh {"installationId":"i2","everyInstallation":true}');
   });
 
   test("with no installation the list is empty and the engine isn't asked for it", async () => {
@@ -307,13 +343,21 @@ describe("addon session: installation writes", () => {
 
   test("rescanInstallation refreshes that installation and toasts what it couldn't check", async () => {
     const { session, log } = await harness({
-      "addons.refresh": { addons: [addon({ version: "2" })], updated: 1, failed: 2 },
+      "addons.refresh": {
+        addons: [addon({ version: "2" })],
+        updated: 1,
+        failed: 2,
+        failures: [{ installationId: "i1", providerId: "Curse", addons: 2, reason: "timeout" }],
+      },
     });
     const outcome = await session.rescanInstallation("i1");
     expect(outcome).toBe("refreshed");
     expect(log).toContain('addons.refresh {"installationId":"i1"}');
     expect(session.get().addons[0]!.version).toBe("2");
-    expect(log).toContain("toast Couldn't check 2 addons for updates | Try again later");
+    // #398: which source, and why.
+    expect(log).toContain(
+      "toast Couldn't check 2 addons for updates | CurseForge timed out · Try again later",
+    );
   });
 
   test("rescanning a recovery-required installation shows the recovery state, not an error", async () => {
@@ -341,7 +385,7 @@ describe("addon session: installation writes", () => {
     const { session, log } = await harness({
       "installations.list": { installations: [installation("i1", true), installation("i2")] },
       "addons.list": { addons: [addon()] },
-      "addons.refresh": { addons: [addon({ id: "b1" })], updated: 0, failed: 0 },
+      "addons.refresh": { addons: [addon({ id: "b1" })], updated: 0, failed: 0, failures: [] },
     });
     await session.reloadAll();
     log.length = 0;
@@ -447,11 +491,22 @@ describe("addon session: list reads", () => {
 
   test("a provider refresh replaces the list and counts addons it couldn't check", async () => {
     const { session, log } = await harness({
-      "addons.refresh": { addons: [addon()], updated: 0, failed: 2 },
+      "addons.refresh": {
+        addons: [addon()],
+        updated: 0,
+        failed: 3,
+        failures: [
+          { installationId: "i1", providerId: "GitHub", addons: 2, reason: "offline" },
+          { installationId: "i1", providerId: "WowInterface", addons: 1, reason: "offline" },
+        ],
+      },
     });
     await session.refreshFromProviders();
     expect(session.get().addons).toHaveLength(1);
-    expect(log).toContain("toast Couldn't check 2 addons for updates | Try again later");
+    // No connection at all says what to do about it (#398).
+    expect(log).toContain(
+      "toast Couldn't check 3 addons for updates | Couldn't reach GitHub · Couldn't reach WoWInterface · Check your internet connection",
+    );
   });
 
   test("an update shows busy while it runs, then the list's Updated row", async () => {
@@ -737,6 +792,33 @@ describe("addon session: list reads", () => {
   });
 });
 
+// #399: a check the Steam page or the daily check started shows in My Addons too.
+describe("addon session: a check pass another surface started", () => {
+  test("covering the active installation spins the refresh, then reads the list it found", async () => {
+    const { session, log } = await harness({
+      "addons.list": { addons: [addon({ updateAvailable: true })] },
+    });
+    session.checkingChanged({ running: true, installationIds: ["i1", "i2"] });
+    expect(listRefreshing(session.get())).toBe(true);
+    expect(log).toEqual([]);
+
+    session.checkingChanged({ running: false, installationIds: ["i1", "i2"] });
+    await settle();
+    expect(listRefreshing(session.get())).toBe(false);
+    expect(log).toEqual(['addons.list {"installationId":"i1"}']);
+    expect(session.get().addons[0]?.updateAvailable).toBe(true);
+  });
+
+  test("covering only other installations leaves My Addons alone", async () => {
+    const { session, log } = await harness({ "addons.list": { addons: [addon()] } });
+    session.checkingChanged({ running: true, installationIds: ["i2"] });
+    expect(listRefreshing(session.get())).toBe(false);
+    session.checkingChanged({ running: false, installationIds: ["i2"] });
+    await settle();
+    expect(log).toEqual([]);
+  });
+});
+
 describe("addon session: row actions by id", () => {
   /**
    * What each UI-free action id must send: the engine call the row's action
@@ -1014,6 +1096,100 @@ describe("addon session: recovery required (#107)", () => {
     answers["installations.recoveryStatus"] = new Error("engine busy");
     await session.reloadInstallations();
     expect(recoveryNeededFor(session.get())?.id).toBe("A");
+  });
+});
+
+describe("addon session: an unavailable installation (#376)", () => {
+  const a = {
+    ...installation("A", true),
+    displayName: "Retail",
+    availability: "available",
+  } as Installation;
+  const out = { ...a, availability: "notInserted" } as Installation;
+  const refusal = "Insert the card that holds Retail first";
+  const refused = engineFailure("installation_unavailable", refusal);
+
+  test.each([
+    ["update", "Couldn't update Details"],
+    ["reinstall", "Couldn't reinstall Details"],
+    ["rollback", "Couldn't roll back Details"],
+    ["setIgnored", "Couldn't ignore Details"],
+    ["setAutoUpdatePaused", "Couldn't pause automatic updates for Details"],
+    ["remove", "Couldn't remove Details"],
+  ] as const)(
+    "a refused %s toasts the refusal under the action's name and reads the installations again",
+    async (action, title) => {
+      const answers: Answers = {
+        "installations.list": { installations: [a] },
+        "installations.recoveryStatus": { installations: [], stateFile: { status: "readable" } },
+        "addons.list": { addons: [addon({ providerId: "Curse" })] },
+        "addons.update": refused,
+        "addons.reinstall": refused,
+        "addons.rollback": refused,
+        "addons.setIgnored": refused,
+        "addons.setAutoUpdatePaused": refused,
+        "addons.remove": refused,
+      };
+      const { session, log } = await harness(answers);
+      await session.reloadAll();
+      answers["installations.list"] = { installations: [out] };
+      log.length = 0;
+
+      const calls = {
+        update: () => session.actions.update(addon()),
+        reinstall: () => session.actions.reinstall(addon()),
+        rollback: () => session.actions.rollback(addon()),
+        setIgnored: () => session.actions.setIgnored(addon(), true),
+        setAutoUpdatePaused: () => session.actions.setAutoUpdatePaused(addon(), true),
+        remove: () => session.actions.remove(addon(), false),
+      };
+      await calls[action]();
+
+      expect(log.filter((l) => l.startsWith("error"))).toEqual([`error ${title} | ${refusal}`]);
+      expect(log).toContain("installations.list");
+      expect(unavailableActive(session.get())?.id).toBe("A");
+      expect(session.get().addons).toEqual([]);
+    },
+  );
+
+  test("Get Addons' install into it toasts the refusal, and installs nothing", async () => {
+    const answers: Answers = {
+      "installations.list": { installations: [a] },
+      "installations.recoveryStatus": { installations: [], stateFile: { status: "readable" } },
+      "addons.list": { addons: [] },
+      "addons.install": refused,
+    };
+    const { session, log } = await harness(answers);
+    await session.reloadAll();
+    answers["installations.list"] = { installations: [out] };
+    log.length = 0;
+
+    await session.actions.install({
+      name: "Bagnon",
+      providerId: "Curse",
+      externalId: "1",
+    } as SearchResult);
+
+    expect(log.filter((l) => l.startsWith("error") || l.startsWith("toast"))).toEqual([
+      `error Couldn't install Bagnon | ${refusal}`,
+    ]);
+    expect(unavailableActive(session.get())?.id).toBe("A");
+  });
+
+  test("an install the engine refuses there reads the installations again", async () => {
+    const answers: Answers = {
+      "installations.list": { installations: [a] },
+      "installations.recoveryStatus": { installations: [], stateFile: { status: "readable" } },
+      "addons.list": { addons: [] },
+    };
+    const { session } = await harness(answers);
+    await session.reloadAll();
+    answers["installations.list"] = { installations: [out] };
+
+    await expect(
+      session.installElsewhere("A", () => Promise.reject({ code: "installation_unavailable" })),
+    ).rejects.toMatchObject({ code: "installation_unavailable" });
+    expect(unavailableActive(session.get())?.id).toBe("A");
   });
 });
 

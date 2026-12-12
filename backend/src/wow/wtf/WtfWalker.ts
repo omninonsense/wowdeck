@@ -9,6 +9,7 @@
  * real Deck WTF) and carries no information the `.lua` doesn't.
  */
 
+import { stat } from "../fs/disk";
 import { listDirectory } from "../fs/safe-fs";
 import { BACKUP_META_NAME } from "./WtfPaths";
 
@@ -39,7 +40,6 @@ export function isExcludedBak(name: string): boolean {
 
 export async function walkWtf(root: string, options: WalkOptions = {}): Promise<WalkResult> {
   const excludeBak = options.excludeBak ?? true;
-  const { stat } = await import("node:fs/promises");
   const entries: WalkEntry[] = [];
   let fileCount = 0;
   let dirCount = 0;

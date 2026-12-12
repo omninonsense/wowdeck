@@ -7,7 +7,7 @@
  * DroidDeck (docs/steam-launch-targets.md, "DroidDeck").
  */
 
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, statSync } from "../fs/disk";
 import { join } from "node:path";
 import type { PlayOwner } from "../../api/contracts";
 

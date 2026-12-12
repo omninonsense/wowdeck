@@ -46,11 +46,38 @@ export const STEAM_FONT = {
   small: "12px",
 } as const;
 
+/** Steam's spinner before a line's text: as tall as the text, 8 px before it. */
+export const inlineSpinnerStyle = {
+  width: "1em",
+  display: "inline-block",
+  marginRight: "8px",
+} as const;
+
 /** Description-style text: Steam's 12/16 px muted line. */
 export const descriptionStyle = {
   color: STEAM.textMuted,
   fontSize: STEAM_FONT.small,
   lineHeight: "16px",
+} as const;
+
+/**
+ * The `.wowdeck-status-tag` look as an inline style, for text Steam draws
+ * outside our panel: a dropdown's menu opens in the Big Picture window,
+ * which never loads our stylesheet (device run 2026-12-01, #377).
+ */
+export const statusTagStyle = {
+  display: "inline-block",
+  marginLeft: "6px",
+  padding: "0 6px",
+  borderRadius: "2px",
+  background: "rgba(255,255,255,.1)",
+  // The row's own colour: light on a menu row, dark on the focused white one.
+  color: "inherit",
+  fontSize: STEAM_FONT.small,
+  lineHeight: "16px",
+  fontWeight: "bold",
+  letterSpacing: ".5px",
+  textTransform: "uppercase",
 } as const;
 
 /** Our Details card gradient, shared with text contrast measurement. */

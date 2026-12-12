@@ -40,7 +40,7 @@ export interface AddonsDeps {
     | "updateAddon"
   >;
   catalogue: Pick<Catalogue, "discover" | "findSources" | "getCategories" | "getChangelog" | "getDescription" | "resolveUrlImport" | "search">;
-  installationService: Pick<InstallationService, "require">;
+  installationService: Pick<InstallationService, "require" | "requireAvailable">;
   addonUpdates: Pick<AddonUpdates, "refresh" | "updateSummary" | "updateAll" | "updateAllInstallations">;
   tsmData: Pick<TradeSkillMasterData, "cleanupFollows">;
 }
@@ -52,7 +52,7 @@ export function addonsHandlers({ service, catalogue, installationService, addonU
       return service.addonList(installation);
     },
 
-    "addons.refresh": async (params) => addonUpdates.refresh(installationService.require(params.installationId)),
+    "addons.refresh": async (params) => addonUpdates.refresh(installationService.require(params.installationId), params.everyInstallation === true),
 
     "addons.folders": async (params) => {
       const installation = installationService.require(params.installationId);
@@ -114,7 +114,7 @@ export function addonsHandlers({ service, catalogue, installationService, addonU
       return { changelog };
     },
 
-    "addons.updateSummary": async (params) => ({ installations: await addonUpdates.updateSummary(params.refresh === true, params.manual === true) }),
+    "addons.updateSummary": async (params) => addonUpdates.updateSummary(params.refresh === true, params.manual === true),
 
     "addons.rollback": async (params) => service.rollback(params.addonId),
 
@@ -152,6 +152,8 @@ export function addonsHandlers({ service, catalogue, installationService, addonU
 
     "tradeskillmaster.removeAddons": async (params) => {
       const installation = installationService.require(params.installationId);
+      // Before any account cleanup: refused as a whole while its folder can't be reached.
+      await installationService.requireAvailable(installation);
       const cleanup = params.cleanupFollows ? await tsmData.cleanupFollows(installation.id, params.cleanupPreview) : undefined;
       return { operations: await removeTradeSkillMasterAddons(service, installation), cleanup };
     },

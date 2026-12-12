@@ -12,7 +12,7 @@
  * Spike S2 (matching under a live Proton session) is still open.
  */
 
-import { readFile, readdir } from "node:fs/promises";
+import { readdir, readFile } from "../fs/disk";
 import { WOW_EXECUTABLE_NAMES } from "../installation/WowExecutables";
 
 import type { GameRunning } from "../../api/contracts";

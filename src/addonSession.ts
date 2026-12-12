@@ -19,7 +19,9 @@ import {
 } from "./addonActions";
 import { canQuickUpdate, type SessionActionId } from "./addonRow";
 import { resetBrowseSessionState } from "./browseSessionState";
-import { plural } from "./text";
+import { formatList } from "./search";
+import { checkFailureToast, plural } from "./text";
+import { isUnavailable } from "./installationAvailability";
 import { retryRecoveredToast, verifiedToast } from "./recovery";
 
 /**
@@ -34,11 +36,21 @@ import { retryRecoveredToast, verifiedToast } from "./recovery";
  */
 export interface AddonSessionState {
   installations: Installation[];
+  /**
+   * The engine has answered with the installation list at least once: until
+   * then an empty list means "not read yet", not "no WoW" (#426).
+   */
+  installationsRead: boolean;
   /** The engine's active installation; the addon list belongs to it. */
   selectedId: string | null;
   addons: Addon[];
   /** Requests reading the list right now (list or provider refresh). */
   loads: number;
+  /**
+   * The installations the engine's running check pass covers, whichever
+   * surface started it (addons.checking, #399); empty with none running.
+   */
+  checkingIds: readonly string[];
   /** Find WoW survives tab changes and picker round-trips. */
   findingWow: boolean;
   findWowResult: string | null;
@@ -99,6 +111,27 @@ export function stateFileRecoveryFor(
     : null;
 }
 
+/**
+ * The active installation when its folder can't be reached right now
+ * (GLOSSARY: Unavailable installation), else null. My Addons explains it
+ * instead of showing a list.
+ */
+export function unavailableActive(state: AddonSessionState): Installation | null {
+  const active = state.installations.find((i) => i.id === state.selectedId);
+  return active && isUnavailable(active) ? active : null;
+}
+
+/**
+ * My Addons' refresh shows busy: a list read is running, or a check pass
+ * that covers the active installation, also one the Steam page or the
+ * daily check started (#399).
+ */
+export function listRefreshing(state: AddonSessionState): boolean {
+  return (
+    state.loads > 0 || (state.selectedId !== null && state.checkingIds.includes(state.selectedId))
+  );
+}
+
 /** The active installation when it is recovery required, else null. */
 export function recoveryNeededFor(state: AddonSessionState): Installation | null {
   const id = state.selectedId;
@@ -108,7 +141,13 @@ export function recoveryNeededFor(state: AddonSessionState): Installation | null
 export type AddonSessionDeps = Pick<
   AddonActionDeps,
   "rpc" | "toast" | "toastError" | "autoUpdateOn" | "afterUpdateAll"
->;
+> & {
+  /**
+   * Find WoW installations: give each card its shortcut, also one the
+   * player removed (cardAdopt.findWow); answers the names added. Never throws.
+   */
+  findCards?: () => Promise<string[]>;
+};
 
 export interface AddonSession extends Pick<Store<AddonSessionState>, "get" | "subscribe"> {
   /**
@@ -130,16 +169,34 @@ export interface AddonSession extends Pick<Store<AddonSessionState>, "get" | "su
    * again, after the running actions end.
    */
   addonsChanged(addonIds: readonly string[]): void;
+  /**
+   * The engine's "installations changed" event: an installation's folder
+   * came or went (a card out or back). Every picker and row shows the new
+   * list; when the active installation flipped, its addon list is read
+   * again (or put away while it's out), and the recovery status too.
+   */
+  installationsChanged(installations: Installation[]): void;
   /** The engine's addons.updateAllProgress; ignored with no Update all running. */
   updateAllProgress(progress: UpdateAllProgress): void;
+  /**
+   * The engine's addons.checking: a check pass started or ended, whichever
+   * surface asked for it. One that covered the active installation reads
+   * its list again when it ends, so updates it found show here too.
+   */
+  checkingChanged(state: { running: boolean; installationIds: readonly string[] }): void;
   setFilter(filter: string): void;
   setShowIgnored(showIgnored: boolean): void;
   /** Re-read the installations; the engine says which one is active. */
   reloadInstallations(): Promise<void>;
   /** Re-read the active installation's addons (no provider calls). */
   reloadAddons(): Promise<void>;
-  /** Re-scan folders and ask the providers for new releases (the selected installation; see rescanInstallation). */
-  refreshFromProviders(): Promise<"refreshed" | "recovery">;
+  /**
+   * My Addons' Check for updates: re-scan folders and ask the providers for
+   * new releases in every installation, the selected one first, as the
+   * Steam page's check does (#399, owner 2026-12-07); see rescanInstallation.
+   */
+  /** "unavailable": the folder is still out of reach, so only the installation list was read again. */
+  refreshFromProviders(): Promise<"refreshed" | "recovery" | "unavailable">;
   reloadAll(): Promise<void>;
   findWow(): Promise<void>;
   /**
@@ -167,9 +224,11 @@ export interface AddonSession extends Pick<Store<AddonSessionState>, "get" | "su
    * Re-scan one installation: folders and providers, the same path as the
    * My Addons refresh. A recovery-required installation is not asked — the
    * engine refuses it there — and answers "recovery" instead: the recovery
-   * state is what shows, never a refusal toasted as an error.
+   * state is what shows, never a refusal toasted as an error. One whose
+   * folder can't be reached only reads the installation list again, and
+   * answers "unavailable" while it still can't.
    */
-  rescanInstallation(installationId: string): Promise<"refreshed" | "recovery">;
+  rescanInstallation(installationId: string): Promise<"refreshed" | "recovery" | "unavailable">;
   /**
    * An install the session's own actions didn't start (the
    * TradeSkillMaster panel, From a file, an imported addon list, the
@@ -204,9 +263,11 @@ export interface AddonSession extends Pick<Store<AddonSessionState>, "get" | "su
 export function createAddonSession(deps: AddonSessionDeps): AddonSession {
   const store = createStore<AddonSessionState>({
     installations: [],
+    installationsRead: false,
     selectedId: null,
     addons: [],
     loads: 0,
+    checkingIds: [],
     findingWow: false,
     findWowResult: null,
     busy: {},
@@ -257,8 +318,9 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
    */
   const readAddons = async (release: readonly string[] = []) => {
     const installationId = store.get().selectedId;
-    if (!installationId) {
-      // No installation, no addons: nothing to ask the engine.
+    if (!installationId || unavailableActive(store.get())) {
+      // No installation, or one whose folder can't be reached: nothing to
+      // ask the engine, and a list read would only find the folders gone.
       store.patch({ addons: [], busy: idle(release), addonsUnverified: false });
       return;
     }
@@ -307,6 +369,21 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
     }
   };
 
+  /**
+   * After the engine refused a call: a recovery-required installation reads
+   * the recovery status again, an unavailable one (its folder out of reach)
+   * the installation list, so the notice or the Unavailable message shows
+   * without waiting for a reload.
+   */
+  const afterRefusal = async (e: unknown) => {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (code === "recovery_required") {
+      await reloadRecovery();
+    } else if (code === "installation_unavailable") {
+      await reloadInstallations();
+    }
+  };
+
   const reloadInstallations = async () => {
     void reloadRecovery();
     try {
@@ -314,7 +391,7 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       // The engine is the single source of truth for the active
       // installation; never derived from list order.
       const selectedId = installations.find((i) => i.selected)?.id ?? null;
-      store.patch({ installations, selectedId });
+      store.patch({ installations, installationsRead: true, selectedId });
     } catch {
       // engine not ready
     }
@@ -389,9 +466,7 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       }
       return result;
     } catch (e) {
-      if ((e as { code?: unknown } | null)?.code === "recovery_required") {
-        await reloadRecovery();
-      }
+      await afterRefusal(e);
       throw e;
     }
   }) as typeof rpc;
@@ -455,9 +530,24 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
   // folders; only addons.refresh asks the providers, so only it can find a
   // new update. A recovery-required installation is not asked: the engine
   // refuses refreshes there, and the stored list is what there is.
-  const rescanInstallation = async (installationId: string): Promise<"refreshed" | "recovery"> => {
+  const rescan = async (
+    installationId: string,
+    everyInstallation: boolean,
+  ): Promise<"refreshed" | "recovery" | "unavailable"> => {
     if (!installationId) {
       return "refreshed";
+    }
+    const outOfReach = () => {
+      const listed = store.get().installations.find((i) => i.id === installationId);
+      return listed !== undefined && isUnavailable(listed);
+    };
+    if (outOfReach()) {
+      // Its folder was out of reach: look again, and rescan only once it's back.
+      await reloadInstallations();
+      if (outOfReach()) {
+        if (installationId === store.get().selectedId) await readAddons();
+        return "unavailable";
+      }
     }
     if (store.get().recoveryRequired[installationId]) {
       // The recovery state is what shows (its notice sits above every
@@ -469,12 +559,15 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       return "recovery";
     }
     try {
-      const { addons, failed } = await trackLoad(() => rpc("addons.refresh", { installationId }));
+      const { addons, failures } = await trackLoad(() =>
+        rpc("addons.refresh", { installationId, ...(everyInstallation && { everyInstallation }) }),
+      );
       if (installationId === store.get().selectedId) {
         store.patch({ addons });
       }
-      if (failed > 0) {
-        toast(`Couldn't check ${plural(failed, "addon")} for updates`, "Try again later");
+      if (failures.length > 0) {
+        // Which source, and why, in every installation the check covered (#398).
+        toast(...checkFailureToast(failures));
       }
     } catch (e) {
       if ((e as { code?: unknown } | null)?.code === "recovery_required") {
@@ -486,6 +579,8 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
     }
     return "refreshed";
   };
+
+  const rescanInstallation = (installationId: string) => rescan(installationId, false);
 
   const reloadAll = async () => {
     await reloadInstallations();
@@ -499,6 +594,19 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
   // refused removal reads the list itself for a change it held back.
   let removing = 0;
   let heldBack = false;
+
+  /** The engine changed the shown list: read it again, after the running actions and removals. */
+  const listChanged = () => {
+    if (removing > 0) {
+      heldBack = true;
+      return;
+    }
+    if (running > 0) {
+      reloadWanted = true;
+    } else {
+      void reloadAddons();
+    }
+  };
 
   return {
     get: store.get,
@@ -533,6 +641,25 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
     setShowIgnored: (showIgnored) => store.patch({ showIgnored }),
     reloadInstallations,
     reloadAddons,
+    installationsChanged(installations) {
+      const before = store.get();
+      const selectedId = installations.find((i) => i.selected)?.id ?? before.selectedId;
+      store.patch({ installations, installationsRead: true, selectedId });
+      const after = store.get();
+      if (
+        before.selectedId === selectedId &&
+        Boolean(unavailableActive(before)) === Boolean(unavailableActive(after))
+      ) {
+        return;
+      }
+      void reloadRecovery();
+      // Out: the list is put away. Back: the list the player left, read again.
+      if (running > 0) {
+        reloadWanted = true;
+      } else {
+        void reloadAddons();
+      }
+    },
     updateAllProgress(progress) {
       const { updatingAll } = store.get();
       if (updatingAll) {
@@ -545,17 +672,16 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       if (addonIds.length > 0 && addonIds.every((id) => busy[id])) {
         return;
       }
-      if (removing > 0) {
-        heldBack = true;
-        return;
-      }
-      if (running > 0) {
-        reloadWanted = true;
-      } else {
-        void reloadAddons();
+      listChanged();
+    },
+    checkingChanged({ running: passRunning, installationIds }) {
+      store.patch({ checkingIds: passRunning ? installationIds : [] });
+      const { selectedId } = store.get();
+      if (!passRunning && selectedId !== null && installationIds.includes(selectedId)) {
+        listChanged();
       }
     },
-    refreshFromProviders: () => rescanInstallation(store.get().selectedId ?? ""),
+    refreshFromProviders: () => rescan(store.get().selectedId ?? "", true),
     async updateInstallation(installationId, changes) {
       const { installation } = await rpc("installations.update", {
         installationId,
@@ -596,9 +722,7 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
         }
         return result;
       } catch (e) {
-        if ((e as { code?: unknown } | null)?.code === "recovery_required") {
-          await reloadRecovery();
-        }
+        await afterRefusal(e);
         throw e;
       } finally {
         // The shown list is read again once the install has settled,
@@ -615,11 +739,14 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       }
       store.patch({ findingWow: true, findWowResult: null });
       try {
+        // A card's removed shortcut comes back first, so detection links its installations to the new one.
+        const added = (await deps.findCards?.()) ?? [];
         const { installations, restored } = await rpc("installations.detect");
         // Removed installations come back only from here: say so, so Remove doesn't look broken.
         const result = `Found ${plural(installations.length, "installation")}${restored > 0 ? `, including ${restored} you removed` : ""}`;
         store.patch({ findWowResult: result });
-        toast(result);
+        if (added.length) toast(result, `Added ${formatList(added)} to your library`);
+        else toast(result);
         await reloadInstallations();
         await reloadAddons();
       } catch (e) {
@@ -684,8 +811,15 @@ export function createAddonSession(deps: AddonSessionDeps): AddonSession {
       store.patch({ switching: true });
       try {
         // The engine's selection first, so the two never disagree.
-        await rpc("installations.select", { installationId: id });
-        store.patch({ selectedId: id, addons: [] });
+        const { installation } = await rpc("installations.select", { installationId: id });
+        // Its availability as of now, so the list read below knows whether its folder is there.
+        store.patch({
+          selectedId: id,
+          addons: [],
+          installations: store
+            .get()
+            .installations.map((i) => (i.id === id && installation ? installation : i)),
+        });
         // Get Addons results depend on the installation's game version.
         resetBrowseSessionState();
         await reloadAddons();

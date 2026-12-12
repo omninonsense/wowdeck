@@ -14,7 +14,7 @@
  * WoWDeck update check asks GitHub (PluginUpdateCheck's onGitHubAsk).
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile } from "../wow/fs/disk";
 import { basename, join } from "node:path";
 import { writeFileAtomic } from "../wow/fs/safe-fs";
 import { isHostTrusted, type NetworkClient, ResponseTooLargeError } from "../wow/net/network";

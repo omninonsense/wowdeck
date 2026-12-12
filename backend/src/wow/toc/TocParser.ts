@@ -29,6 +29,7 @@ import {
   TOC_X_WEBSITE,
   TOC_X_WOWI_ID,
 } from "./toc";
+import { bunFile } from "../fs/disk";
 
 export function stripColorCode(str: string): string {
   if (!str.includes("|c")) {
@@ -113,6 +114,6 @@ export function parseTocText(tocPath: string, tocTextRaw: string): Toc {
 
 /** Read and parse a .toc file from disk. */
 export async function parseTocFile(tocPath: string): Promise<Toc> {
-  const text = await Bun.file(tocPath).text();
+  const text = await bunFile(tocPath).text();
   return parseTocText(tocPath, text);
 }

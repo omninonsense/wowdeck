@@ -14,7 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, createReadStream, fsyncSync, openSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, fsyncSync, openSync, unlinkSync, writeSync } from "../fs/disk";
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import type { BackupMeta, BackupMetaEntry } from "./BackupMeta";
 import { WtfBackupError } from "./errors";

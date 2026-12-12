@@ -8,7 +8,7 @@
  * (ReleaseArchive) does that on every path.
  */
 
-import { rmSync } from "node:fs";
+import { bunFile, bunWrite, rmSync } from "../fs/disk";
 import { join } from "node:path";
 import type { DownloadAuth } from "../providers/addon-provider";
 import { NetworkClient, NetworkError } from "../net/network";
@@ -62,7 +62,7 @@ export class DownloadService {
    */
   async copyLocal(source: string, fileName: string): Promise<DownloadHandle> {
     const canonical = await canonicalLocalArchive(source);
-    return this.#into(fileName, (target) => Bun.write(target, Bun.file(canonical)));
+    return this.#into(fileName, (target) => bunWrite(target, bunFile(canonical)));
   }
 
   /** Remove a handle's file and folder; never throws. */
