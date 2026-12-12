@@ -220,6 +220,7 @@ test("a card out and back with no check missed runs no check", async () => {
     await f.timers.advance(5_000);
     f.putBack();
     await f.timers.advance(5_000);
+    await settleUntil(() => f.changed().length === 2);
     expect(f.changed()).toHaveLength(2);
     expect(f.checks()).toBe(before);
   } finally {
@@ -238,6 +239,14 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
 }
 
+/**
+ * Settle until `done` holds, for work that ends with no event to wait on.
+ * Bounded, so a check that never comes true fails at its expect.
+ */
+async function settleUntil(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 1_000 && !done(); i++) await settle();
+}
+
 test("the WTF recovery skipped at startup runs when the card is back, before a backup can act on it", async () => {
   const f = await cardFixture({
     // A restore stopped halfway: the old WTF folder set aside, the new one never in place.
@@ -252,7 +261,7 @@ test("the WTF recovery skipped at startup runs when the card is back, before a b
     // Back, and a backup asked for before any mount event: the backup reads the healed folder.
     f.putBack(f.card, { tell: false });
     await f.engine.call("wtf.create", { installationId: f.retail });
-    for (let i = 0; i < 100 && !f.events.some((e) => e.event === "wtf.completed"); i++) await settle();
+    await settleUntil(() => f.events.some((e) => e.event === "wtf.completed"));
 
     expect(existsSync(join(retailIn(f.card), "WTF", "Config.wtf"))).toBe(true);
     expect(existsSync(join(retailIn(f.card), "WTF-pre-restore-1"))).toBe(false);
@@ -293,6 +302,9 @@ test("a Companion sync skipped while the card was out runs when it's back", asyn
 
     f.putBack();
     await f.timers.advance(5_000);
+    // The catch-up runs the WTF recovery and the update check before the
+    // Companion write, with no event at its end.
+    await settleUntil(() => existsSync(companionData(f.card)));
     expect(existsSync(companionData(f.card))).toBe(true);
   } finally {
     await f.close();

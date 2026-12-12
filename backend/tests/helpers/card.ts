@@ -277,7 +277,10 @@ export function mediaWatch(root: string): MediaWatch {
     },
     settle: () => watch.advance(10_000),
     async ready(path) {
-      for (let i = 0; i < 200 && !watched.has(path); i++) await new Promise((r) => setImmediate(r));
+      // The engine looks at the folders on disk first; on a busy machine that
+      // takes many turns. Unready, a notify would reach nobody, so say so.
+      for (let i = 0; i < 10_000 && !watched.has(path); i++) await new Promise((r) => setImmediate(r));
+      if (!watched.has(path)) throw new Error(`the engine never watched ${path}`);
     },
   };
   return watch;
