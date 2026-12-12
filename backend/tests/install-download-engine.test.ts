@@ -2432,7 +2432,8 @@ describe("waiting for the WoW folder (#393): an SD card out pauses the download 
 
       renameSync(AWAY, FOLDER);
       e.mounted();
-      await settled(emptied);
+      // The removal logs once the files are gone: wait for both.
+      await settled(() => emptied() && logged.join("\n").includes('"cleanup":"removed_later"'));
 
       expect(readdirSync(FOLDER)).toEqual([]);
       expect(logged.join("\n")).toContain('"cleanup":"removed_later"');
@@ -2450,21 +2451,25 @@ describe("waiting for the WoW folder (#393): an SD card out pauses the download 
       renameSync(AWAY, FOLDER);
       const after = engine({ agent: e.agent, saved: e.saved, leftClients });
       await after.restore();
-      await settled(emptied);
+      // The record drops filesLeft only after the files are gone: wait for both.
+      await settled(() => emptied() && !store[0]!.some((client) => client.filesLeft));
 
       expect(readdirSync(FOLDER)).toEqual([]);
       expect(store[0]).toEqual([{ appId: APPID, versionUid: "wow_classic_era", wowFolder: FOLDER, clientFolder: "_classic_era_", sharedExisted: [], agent: "left" }]);
     });
 
     test("something running in Battle.net's prefix as the folder comes back keeps the files for good, as the cleanup does: the next start reads them as the player's", async () => {
-      const { e } = await cardPulled({ ...failsWithoutFolder(), leftovers: {} });
+      const store: LeftClient[][] = [[]];
+      const leftClients = { load: () => structuredClone(store[0]!), save: (clients: LeftClient[]) => void (store[0] = structuredClone(clients)) };
+      const { e } = await cardPulled({ ...failsWithoutFolder(), leftovers: {}, leftClients });
       await e.cancel();
       // The player opened the card's Battle.net, which may carry the client on.
       e.agent.stuck = "C:\\Program Files (x86)\\Battle.net\\Battle.net.exe";
       renameSync(AWAY, FOLDER);
 
       e.mounted();
-      await settled(() => logged.join("\n").includes('"reason":"agent_running"'));
+      // The record drops filesLeft after the log: until it does, a start would remove the files.
+      await settled(() => logged.join("\n").includes('"reason":"agent_running"') && !store[0]!.some((client) => client.filesLeft));
       e.agent.stuck = null;
       const atStart = e.agentStarted(() => ({ kept: e.agent.records.has("wow_classic_era") }));
       await e.install("wow_anniversary");
