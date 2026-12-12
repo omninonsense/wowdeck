@@ -6,6 +6,8 @@ What's new in each version of WoWDeck Addon Manager. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
 ### Added
 
 - With no WoW yet, Install WoW at the top of Set up WoW downloads the client you pick in Steam's language, without signing in to Battle.net.
@@ -257,7 +259,8 @@ First release.
 - Back up and restore your WoW settings.
 - Import and export addon lists that WowUp understands.
 
-[Unreleased]: https://github.com/sigboe/wowdeck/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/sigboe/wowdeck/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/sigboe/wowdeck/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sigboe/wowdeck/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/sigboe/wowdeck/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sigboe/wowdeck/compare/v1.2.0...v1.2.1
