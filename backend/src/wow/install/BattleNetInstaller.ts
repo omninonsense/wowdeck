@@ -4,7 +4,7 @@
  * redirect. Nothing else WoWDeck downloads is ever run.
  */
 
-import { open, rename, rm } from "node:fs/promises";
+import { bunFile, open, rename, rm } from "../fs/disk";
 import { EngineError } from "../../bridge/jsonl";
 
 /** DEVICE (spike #366, kaptan): redirects once, to `/download/installer/win/<version>/Battle.net-Setup.exe`. */
@@ -93,7 +93,7 @@ export async function fetchBattleNetSetup(destination: string, options: FetchIns
       }
     }
     await file.close();
-    const head = await Bun.file(part).slice(0, 2).text();
+    const head = await bunFile(part).slice(0, 2).text();
     if (head !== "MZ") throw failed("it isn't a Windows program");
     await rename(part, destination);
   } catch (err) {

@@ -1,4 +1,4 @@
-import { access, readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
+import { access, readdir, readFile, readlink, realpath, stat } from "../fs/disk";
 import { X_OK } from "node:constants";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { isWowClientExecutable } from "../installation/WowExecutables";

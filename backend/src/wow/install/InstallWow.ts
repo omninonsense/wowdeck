@@ -8,7 +8,7 @@
  * through this.
  */
 
-import { lstat, mkdir, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, rm, stat } from "../fs/disk";
 import { join } from "node:path";
 import type {
   BlizzardRegion,

@@ -5,7 +5,7 @@
  * parser is WoWDeck's own (upstream matches regular expressions).
  * See docs/tsm-provenance.md and THIRD_PARTY_NOTICES.md. Files are data, never Lua code.
  */
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "../fs/disk";
 import { dirname } from "node:path";
 
 /**

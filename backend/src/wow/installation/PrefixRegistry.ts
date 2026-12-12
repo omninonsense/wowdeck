@@ -1,6 +1,5 @@
 /** Project-owned Wine registry discovery. Only Blizzard WoW path values are retained. */
-import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { createReadStream, realpath, stat } from "../fs/disk";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { isDirectory, listDirectory } from "../fs/safe-fs";

@@ -6,7 +6,7 @@
  * None of them create, change or read file contents.
  */
 
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, statSync } from "../fs/disk";
 import { join } from "node:path";
 
 /** Whether anything (a link included, followed or not) is at `path`. */

@@ -7,8 +7,7 @@
  * Tests replace the runner with a fake.
  */
 
-import { existsSync } from "node:fs";
-import { access, mkdtemp, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { access, existsSync, mkdtemp, readdir, readFile, realpath, rm, stat } from "../fs/disk";
 import { tmpdir } from "node:os";
 import { X_OK } from "node:constants";
 import { dirname, join } from "node:path";

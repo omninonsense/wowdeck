@@ -5,7 +5,7 @@
  * See docs/tsm-provenance.md and THIRD_PARTY_NOTICES.md.
  */
 import { randomBytes, createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, renameSync, rmSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "../fs/disk";
 import { join } from "node:path";
 import type { TradeSkillMasterAuthStatus } from "../../api/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry";

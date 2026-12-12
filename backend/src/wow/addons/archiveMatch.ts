@@ -17,6 +17,7 @@
 
 import { PROVIDER_ID } from "../../api/providers";
 import { recordFolders, type AddonRecord } from "./AddonRecords";
+import { bunFile } from "../fs/disk";
 
 /** Providers whose addon id is the archive itself, so a new release is a new id. */
 export function installsByArchive(providerId: string): boolean {
@@ -26,7 +27,7 @@ export function installsByArchive(providerId: string): boolean {
 /** The archive's content identity (installedArchiveHash): SHA-256 of its bytes, streamed. */
 export async function archiveHash(path: string): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
-  for await (const chunk of Bun.file(path).stream()) {
+  for await (const chunk of bunFile(path).stream()) {
     hasher.update(chunk);
   }
   return hasher.digest("hex");

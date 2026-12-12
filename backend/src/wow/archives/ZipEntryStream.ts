@@ -1,6 +1,6 @@
 /** Bounded entry decoding for addon archives, backups and package verification (project-owned). */
-import { readSync } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
+import { readSync } from "../fs/disk";
+import type { FileHandle } from "../fs/disk";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createInflateRaw, crc32 } from "node:zlib";

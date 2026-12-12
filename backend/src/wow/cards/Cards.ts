@@ -49,8 +49,7 @@
  * id or the marker (AGENTS.md rule 8).
  */
 
-import { constants } from "node:fs";
-import { access, lstat, readdir } from "node:fs/promises";
+import { access, constants, lstat, readdir } from "../fs/disk";
 import { basename, join, relative } from "node:path";
 import type { AdoptableCard, CardGettingReady, CardOut, MovedCard, SavedShortcut, ShortcutBranding } from "../../api/contracts";
 import { EngineError } from "../../bridge/jsonl";

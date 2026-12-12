@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, watch } from "node:fs";
+import { lstatSync, readdirSync, watch } from "../fs/disk";
 import { basename, dirname, join } from "node:path";
 import type { WowInstallation } from "../models";
 import { detectGameRunning, type GameRunning } from "../wtf/GameProcessGuard";

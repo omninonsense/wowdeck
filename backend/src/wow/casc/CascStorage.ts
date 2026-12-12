@@ -11,7 +11,7 @@
  * files are data, never run; every lookup or read that fails reads as
  * missing.
  */
-import { open, readFile } from "node:fs/promises";
+import { open, readFile } from "../fs/disk";
 import { join } from "node:path";
 import { BlteFile } from "./Blte";
 import { encodedKeys } from "./Encoding";

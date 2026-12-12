@@ -13,7 +13,7 @@
 
 import { prefixRegistryDiscoveries } from "./PrefixRegistry";
 import { readSteamShortcuts, shortcutPrefixes, shortcutPrefixOverrides, isWowShortcut, type SteamShortcut } from "./SteamShortcuts";
-import { realpath } from "node:fs/promises";
+import { bunFile, realpath } from "../fs/disk";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { SteamGameLink } from "../../api/contracts";
 import type { WowInstallation } from "../models";
@@ -555,7 +555,7 @@ export class InstallationDetector {
     for (const root of this.steamHomes()) {
       for (const user of await listDirectory(join(root, "userdata"))) {
         if (!user.isDirectory) continue;
-        const file = Bun.file(join(user.path, "config/shortcuts.vdf"));
+        const file = bunFile(join(user.path, "config/shortcuts.vdf"));
         try {
           shortcuts.push(...readSteamShortcuts(await file.bytes()));
           read = true;

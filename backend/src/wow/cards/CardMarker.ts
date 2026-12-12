@@ -14,7 +14,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "../fs/disk";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ArtworkSetId, BrandingId, ShortcutBranding } from "../../api/contracts";
 import { isShortcutBranding } from "../install/Brandings";

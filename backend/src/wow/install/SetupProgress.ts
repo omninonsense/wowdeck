@@ -19,7 +19,7 @@
  * an answer, reads as null.
  */
 
-import { open, readdir } from "node:fs/promises";
+import { open, readdir } from "../fs/disk";
 import { join } from "node:path";
 import type { SetupProgress } from "../../api/contracts";
 

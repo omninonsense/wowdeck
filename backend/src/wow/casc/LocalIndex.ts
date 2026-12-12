@@ -10,7 +10,7 @@
  * bucket. A lookup scans those for a set of asked keys and keeps only their
  * places: the files are a few MB each, and nothing stays in memory.
  */
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile } from "../fs/disk";
 import { join } from "node:path";
 
 /** Where an encoded file sits: archive `data.<archive>`, its record's offset and size. */

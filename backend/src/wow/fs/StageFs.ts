@@ -10,8 +10,7 @@
  * does.
  */
 
-import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
-import { open, rm } from "node:fs/promises";
+import { mkdirSync, open, readdirSync, renameSync, rm, writeFileSync } from "./disk";
 
 /** A named operation stage a test can make fail. */
 export type FsStage =

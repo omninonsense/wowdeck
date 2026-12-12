@@ -7,7 +7,7 @@
  * escape the containing root (AGENTS.md rules 7-9).
  */
 
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { bunFile, bunWrite, mkdir, readdir, rename, rm, stat } from "./disk";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { FileSystemError } from "../errors";
 
@@ -77,7 +77,7 @@ export async function isDirectory(target: string): Promise<boolean> {
 }
 
 export async function readTextFile(target: string): Promise<string> {
-  return Bun.file(target).text();
+  return bunFile(target).text();
 }
 
 export interface DirEntry {
@@ -89,7 +89,7 @@ export interface DirEntry {
 
 /** List a directory with type info; never throws for missing dirs (returns []). */
 export async function listDirectory(target: string): Promise<DirEntry[]> {
-  let entries: import("node:fs").Dirent[];
+  let entries: import("./disk").Dirent[];
   try {
     entries = await readdir(target, { withFileTypes: true });
   } catch {
@@ -124,7 +124,7 @@ export async function writeFileAtomic(targetPath: string, contents: string | Uin
   const tmpPath = `${targetPath}.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await mkdir(dirname(targetPath), { recursive: true });
   try {
-    await Bun.write(tmpPath, contents);
+    await bunWrite(tmpPath, contents);
     await renameSafe(tmpPath, targetPath);
   } catch (err) {
     await rm(tmpPath, { force: true }).catch(() => {});
@@ -195,7 +195,7 @@ export async function copyDirectory(source: string, target: string): Promise<voi
     if (entry.isDirectory) {
       await copyDirectory(entry.path, dest);
     } else {
-      await Bun.write(dest, Bun.file(entry.path));
+      await bunWrite(dest, bunFile(entry.path));
     }
   }
 }

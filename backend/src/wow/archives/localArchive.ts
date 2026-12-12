@@ -10,7 +10,7 @@
  * with it, and the installer never needs to guess from a URL's shape.
  */
 
-import { open, realpath, stat } from "node:fs/promises";
+import { open, realpath, stat } from "../fs/disk";
 import { ArchiveError } from "../errors";
 
 const ARCHIVE_EXTENSION_RE = /\.(zip|rar|7z)$/i;

@@ -9,7 +9,7 @@
  * (mountinfo), its label from udev's links in /dev/disk/by-label.
  */
 
-import { readdir, readFile, readlink } from "node:fs/promises";
+import { readdir, readFile, readlink } from "../fs/disk";
 import { basename, join } from "node:path";
 
 /** Where the mount table and udev's label links are read. */

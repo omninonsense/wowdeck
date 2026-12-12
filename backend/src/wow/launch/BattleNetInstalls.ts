@@ -19,7 +19,7 @@
  *
  * Paths and file contents are personal data: never log them.
  */
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "../fs/disk";
 import { join } from "node:path";
 
 export interface BattleNetInstall {

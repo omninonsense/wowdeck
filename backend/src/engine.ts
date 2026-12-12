@@ -21,7 +21,7 @@ import { detectPlayOwner } from "./wow/launch/PlayOwner";
  * network client and clock, and call methods through the contract.
  */
 
-import { statfs } from "node:fs/promises";
+import { statfs } from "./wow/fs/disk";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MethodMap, MethodName, OperationResult } from "./api/contracts";

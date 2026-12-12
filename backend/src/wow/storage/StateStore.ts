@@ -4,7 +4,7 @@
  */
 
 import { join } from "node:path";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "../fs/disk";
 import type { PluginSettings } from "../../api/contracts";
 import { defaultSettings, hasLegacySteamSettings, migrateLegacySteamSettings, normalizeStoredSettings } from "./settings";
 import type { RemovedInstallation, WowAddon, WowInstallation } from "../models";

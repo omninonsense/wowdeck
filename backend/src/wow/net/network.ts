@@ -1,6 +1,6 @@
 /** Fetch-based network client for providers (replaces WowUp's NetworkInterface + DownloadService). */
 
-import { open, rename, rm } from "node:fs/promises";
+import { open, rename, rm } from "../fs/disk";
 import { ProviderError } from "../errors";
 import { reportAttempt, type AttemptOutcome } from "./attempts";
 import { checkRequestTimeoutMs } from "./checkRequests";

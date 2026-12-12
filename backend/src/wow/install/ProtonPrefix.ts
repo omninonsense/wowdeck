@@ -6,7 +6,7 @@
  * makes a new Battle.net's prefix this way (about 6 s).
  */
 
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, stat } from "../fs/disk";
 import { join } from "node:path";
 import { EngineError } from "../../bridge/jsonl";
 import type { PrefixRunner, RunOutcome } from "./PrefixRunner";
