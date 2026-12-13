@@ -6,6 +6,10 @@ What's new in each version of WoWDeck Addon Manager. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Install WoW now finishes World of Warcraft: Forever instead of deleting the finished download and telling you to re-attempt it in Battle.net.
+
 ## [1.5.0] - 2026-12-12
 
 ### Added
